@@ -161,6 +161,23 @@ Generated plots are saved in:
 - `python-twin/results/1_twin_vs_real_step_response.png`
 - `python-twin/results/2_pid_vs_onoff_comparison.png`
 
+### 7.1 Experimental Benchmark Figures
+
+![Step-Response Comparison: Simulated Digital Twin vs. Real Tank](../python-twin/results/1_twin_vs_real_step_response.png)
+
+![Control Strategy Comparison: On/Off vs. PID Level Control](../python-twin/results/2_pid_vs_onoff_comparison.png)
+
+### 7.2 Live Node-RED Digital Twin Dashboard & Flow Screenshots
+
+**Normal PID Tracking & 90-Second "What-If" Twin Prediction:**
+![Live Digital Twin Dashboard (PID Mode)](screenshots/dashboard_live_pid.png)
+
+**Real-Time Unmodeled Leak / Fault Detection via Twin Residual ($h_{\text{real}} - h_{\text{twin}}$):**
+![Leak Fault Detection Banner](screenshots/dashboard_leak_detected.png)
+
+**Node-RED Flow Architecture & Embedded Local Aedes MQTT Broker (`port 1883`):**
+![Node-RED Flow Canvas](screenshots/nodered_flow_editor.png)
+
 ---
 
 ## 8. Conclusion

@@ -6,6 +6,26 @@ Complete **Software-in-the-Loop (SIL) & Hardware-in-the-Loop (HIL)** Digital Twi
 
 ---
 
+## Live System Screenshots & Experimental Results
+
+### 1. Live Guided Digital Twin Dashboard — Normal PID Operation & 90s "What-If" Validation
+*(Notice the live bottom graph transitioning from On/Off oscillation ripples on the left to smooth flat PID tracking on the right!)*
+![Live Digital Twin Dashboard - PID Mode](docs/screenshots/dashboard_live_pid.png)
+
+### 2. Real-Time Leak / Fault Detection via Digital Twin Residual
+*(When an unexpected tank leak is triggered, the Real Tank drops below the Digital Twin's mass-balance prediction and triggers an automatic fault alert.)*
+![Digital Twin Leak Detection](docs/screenshots/dashboard_leak_detected.png)
+
+### 3. Node-RED Visual Flow Architecture & Embedded Aedes MQTT Broker
+![Node-RED Flow Editor](docs/screenshots/nodered_flow_editor.png)
+
+### 4. Automated Benchmark Plots (Twin vs. Real Step Response & PID vs. On/Off)
+| Twin vs. Real Step Response | PID vs. On/Off Control & Pump Duty |
+| :---: | :---: |
+| ![Twin vs Real](python-twin/results/1_twin_vs_real_step_response.png) | ![PID vs OnOff](python-twin/results/2_pid_vs_onoff_comparison.png) |
+
+---
+
 ## 1. Where All Code, Flows, Plots & Documentation Are Located
 
 | Component / Layer | Exact File / Folder Path on `E:` | Purpose |
