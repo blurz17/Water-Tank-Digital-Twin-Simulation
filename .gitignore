@@ -1,0 +1,26 @@
+# Installed Dependencies & Virtual Environments
+**/node_modules/
+**/.venv/
+**/__pycache__/
+*.pyc
+
+# Temporary & Cache Directories
+.temp/
+.cache/
+
+# Downloaded Binaries & Compiler Toolchains
+*.exe
+*.zip
+*.tar.bz2
+wokwi-simulator/toolchain/data/
+wokwi-simulator/toolchain/downloads/
+wokwi-simulator/toolchain/windows-roots.pem
+wokwi-simulator/toolchain/LICENSE.txt
+wokwi-simulator/project/build/
+wokwi-simulator/project/libraries/
+**/package-lock.json
+
+# Node-RED Runtime Backups & Local Credentials
+node-red/data/flows_cred.json
+node-red/data/.flows.json.backup
+node-red/data/.config.*

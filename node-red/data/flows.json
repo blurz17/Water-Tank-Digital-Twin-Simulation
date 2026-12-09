@@ -1,0 +1,612 @@
+[
+    {
+        "type": "tab",
+        "label": "Water Tank Digital Twin (Clean Guided UI)",
+        "id": "b1c4362a9860a75d",
+        "info": "Clean, beginner-friendly Water Tank Level and Pump Control Digital Twin dashboard",
+        "disabled": false
+    },
+    {
+        "id": "aedes-clean",
+        "type": "aedes broker",
+        "name": "Local MQTT Broker (1883)",
+        "mqtt_port": 1883,
+        "mqtt_ws_bind": "port",
+        "mqtt_ws_port": "",
+        "mqtt_ws_path": "",
+        "cert": "",
+        "key": "",
+        "ca": "",
+        "certname": "",
+        "keyname": "",
+        "caname": "",
+        "persistence_bind": "memory",
+        "dburl": "",
+        "persist_to_file": false,
+        "usetls": false,
+        "x": 160,
+        "y": 60,
+        "wires": [
+            [],
+            []
+        ],
+        "z": "b1c4362a9860a75d"
+    },
+    {
+        "id": "mqtt-in-state",
+        "type": "mqtt in",
+        "name": "tank/state",
+        "topic": "tank/state",
+        "qos": "0",
+        "datatype": "json",
+        "broker": "dt2-mqtt-broker",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 130,
+        "y": 160,
+        "wires": [
+            [
+                "fn-merge-ui",
+                "fn-chart-feed"
+            ]
+        ],
+        "z": "b1c4362a9860a75d"
+    },
+    {
+        "id": "mqtt-in-whatif",
+        "type": "mqtt in",
+        "name": "tank/whatif",
+        "topic": "tank/whatif",
+        "qos": "0",
+        "datatype": "json",
+        "broker": "dt2-mqtt-broker",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 130,
+        "y": 230,
+        "wires": [
+            [
+                "fn-merge-ui"
+            ]
+        ],
+        "z": "b1c4362a9860a75d"
+    },
+    {
+        "id": "fn-merge-ui",
+        "type": "function",
+        "name": "Combine State & What-If",
+        "func": "if (msg.topic === 'tank/whatif') {\n  context.set('w', msg.payload);\n} else if (msg.topic === 'tank/state') {\n  context.set('s', msg.payload);\n}\nconst s = context.get('s');\nif (!s) return null;\nconst w = context.get('w') || {};\nreturn { payload: { s, w } };",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 360,
+        "y": 180,
+        "wires": [
+            [
+                "ui-visual-tanks",
+                "ui-whatif-box"
+            ]
+        ],
+        "z": "b1c4362a9860a75d"
+    },
+    {
+        "id": "fn-chart-feed",
+        "type": "function",
+        "name": "1.6Hz Chart Series",
+        "func": "const s = msg.payload;\nif (!s || typeof s.real_cm === 'undefined') return null;\nconst c = (context.get('c') || 0) + 1;\ncontext.set('c', c);\nif (c % 3 !== 0) return null;\nreturn [[\n  { topic: '1. Simulated Real Tank (cm)', payload: s.real_cm },\n  { topic: '2. Digital Twin Math Model (cm)', payload: s.twin_cm },\n  { topic: '3. Target Level Setpoint (cm)', payload: s.setpoint_cm }\n]];",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 350,
+        "y": 260,
+        "wires": [
+            [
+                "ui-clean-chart"
+            ]
+        ],
+        "z": "b1c4362a9860a75d"
+    },
+    {
+        "id": "ui-visual-tanks",
+        "type": "ui-template",
+        "group": "g-visual",
+        "page": "",
+        "ui": "",
+        "name": "Guided Animated Two-Tank Diagram",
+        "order": 1,
+        "width": "7",
+        "height": "9",
+        "head": "",
+        "format": "<template>\n  <div style=\"font-family: system-ui, -apple-system, sans-serif; color: #0f172a;\">\n    <!-- Plain English Status Banner -->\n    <div :style=\"{ background: s.safety_tripped ? '#fef2f2' : (Math.abs(s.twin_error_cm) > 4.5 ? '#fffbeb' : '#f0f9ff'), border: '1px solid ' + (s.safety_tripped ? '#fca5a5' : (Math.abs(s.twin_error_cm) > 4.5 ? '#fcd34d' : '#bae6fd')), borderRadius: '8px', padding: '10px 12px', marginBottom: '10px' }\">\n      <div style=\"font-weight: 700; font-size: 13px; margin-bottom: 2px;\">\n        <span v-if=\"s.safety_tripped\" style=\"color:#dc2626;\">🚨 EMERGENCY STOP: Water hit ≥92 cm (or Float Switch tested) — Pump forced OFF!</span>\n        <span v-else-if=\"Math.abs(s.twin_error_cm) > 4.5\" style=\"color:#d97706;\">⚠️ FAULT / LEAK DETECTED: Real Tank ({{ s.real_cm }} cm) differs from Twin ({{ s.twin_cm }} cm) by {{ s.twin_error_cm }} cm!</span>\n        <span v-else style=\"color:#0369a1;\">✅ NORMAL OPERATION ({{ s.mode }} Mode): Target is {{ s.setpoint_cm }} cm | Pump speed is {{ s.pump_pct }}%</span>\n      </div>\n      <div style=\"font-size: 11.5px; color: #475569;\">\n        <b>How to read this:</b> Left tank mimics real hardware (noisy ultrasonic sensor + pump lag). Right tank is the pure math formula (<b>A·dh/dt = Qin − k√h</b>) receiving the exact same pump command.\n      </div>\n    </div>\n\n    <!-- Animated Visual SVG -->\n    <svg viewBox=\"0 0 580 305\" style=\"width:100%; height:auto; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px;\">\n      <!-- Pipe from Pump into Top of Real Tank -->\n      <polyline points=\"72,215 72,36 185,36 185,58\" fill=\"none\" :stroke=\"s.pump_pct > 2 ? '#0284c7' : '#cbd5e1'\" stroke-width=\"7\" stroke-linejoin=\"round\"/>\n      <!-- Falling Water Stream when Pump is ON -->\n      <line v-if=\"s.pump_pct > 2\" x1=\"185\" y1=\"58\" x2=\"185\" :y2=\"242 - clamp(s.real_cm)*1.8\" stroke=\"#38bdf8\" stroke-width=\"5\" stroke-dasharray=\"6,4\"/>\n\n      <!-- 12V Water Pump -->\n      <circle cx=\"72\" cy=\"230\" r=\"28\" :fill=\"s.pump_pct > 2 ? '#10b981' : '#94a3b8'\" stroke=\"#1e293b\" stroke-width=\"2.5\"/>\n      <text x=\"72\" y=\"234\" text-anchor=\"middle\" font-size=\"11\" font-weight=\"bold\" fill=\"#ffffff\">PUMP</text>\n      <text x=\"72\" y=\"275\" text-anchor=\"middle\" font-size=\"11\" font-weight=\"bold\" fill=\"#0f172a\">12V Water Pump</text>\n      <text x=\"72\" y=\"290\" text-anchor=\"middle\" font-size=\"11\" font-weight=\"bold\" fill=\"#0284c7\">Speed: {{ s.pump_pct }}%</text>\n\n      <!-- Ultrasonic Sensor on Roof -->\n      <rect x=\"205\" y=\"40\" width=\"54\" height=\"15\" rx=\"3\" fill=\"#1e293b\"/>\n      <text x=\"232\" y=\"34\" text-anchor=\"middle\" font-size=\"9.5\" font-weight=\"bold\" fill=\"#334155\">Ultrasonic Sensor</text>\n      <line x1=\"232\" y1=\"55\" x2=\"232\" :y2=\"242 - clamp(s.real_cm)*1.8\" stroke=\"#0ea5e9\" stroke-width=\"1.5\" stroke-dasharray=\"3,3\"/>\n\n      <!-- LEFT: SIMULATED REAL TANK -->\n      <rect x=\"155\" y=\"60\" width=\"130\" height=\"182\" rx=\"6\" fill=\"#e2e8f0\" stroke=\"#1e293b\" stroke-width=\"3\"/>\n      <rect x=\"158\" :y=\"240 - clamp(s.real_cm)*1.78\" width=\"124\" :height=\"clamp(s.real_cm)*1.78\" fill=\"#0284c7\" opacity=\"0.82\"/>\n      <!-- Red Dashed Setpoint Line on Real Tank -->\n      <line x1=\"152\" :y1=\"240 - clamp(s.setpoint_cm)*1.78\" x2=\"288\" :y2=\"240 - clamp(s.setpoint_cm)*1.78\" stroke=\"#dc2626\" stroke-width=\"2\" stroke-dasharray=\"5,3\"/>\n      <text x=\"162\" :y=\"235 - clamp(s.setpoint_cm)*1.78\" font-size=\"9.5\" font-weight=\"bold\" fill=\"#dc2626\">Target: {{ s.setpoint_cm }} cm</text>\n      <!-- Safety Float Switch at 92 cm -->\n      <circle cx=\"274\" cy=\"75\" r=\"6\" :fill=\"s.safety_tripped ? '#ef4444' : '#22c55e'\" stroke=\"#0f172a\" stroke-width=\"1.5\"/>\n      <text x=\"264\" y=\"78\" text-anchor=\"end\" font-size=\"8.5\" font-weight=\"bold\" fill=\"#334155\">92cm Safety Float</text>\n\n      <text x=\"220\" y=\"262\" text-anchor=\"middle\" font-size=\"12\" font-weight=\"bold\" fill=\"#0f172a\">1. SIMULATED REAL TANK</text>\n      <text x=\"220\" y=\"280\" text-anchor=\"middle\" font-size=\"15\" font-weight=\"bold\" fill=\"#0284c7\">{{ s.real_cm }} cm</text>\n      <text x=\"220\" y=\"295\" text-anchor=\"middle\" font-size=\"10\" fill=\"#475569\">In: {{ s.q_in_lpm }} L/m | Out: {{ s.q_out_lpm }} L/m</text>\n\n      <!-- Bottom Drain Pipe + Valve -->\n      <line x1=\"285\" y1=\"230\" x2=\"345\" y2=\"230\" :stroke=\"s.valve_open ? '#0284c7' : '#94a3b8'\" stroke-width=\"6\"/>\n      <circle cx=\"315\" cy=\"230\" r=\"10\" :fill=\"s.valve_open ? '#0ea5e9' : '#ef4444'\" stroke=\"#1e293b\" stroke-width=\"1.5\"/>\n      <text x=\"315\" y=\"214\" text-anchor=\"middle\" font-size=\"9\" font-weight=\"bold\" fill=\"#1e293b\">Drain: {{ s.valve_open ? 'OPEN' : 'SHUT' }}</text>\n\n      <!-- MIDDLE COMPARISON BADGE -->\n      <rect x=\"298\" y=\"112\" width=\"98\" height=\"58\" rx=\"8\" fill=\"#ffffff\" stroke=\"#cbd5e1\" stroke-width=\"1.5\"/>\n      <text x=\"347\" y=\"129\" text-anchor=\"middle\" font-size=\"9.5\" font-weight=\"bold\" fill=\"#64748b\">DIFFERENCE</text>\n      <text x=\"347\" y=\"148\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"bold\" :fill=\"Math.abs(s.twin_error_cm) > 4.5 ? '#dc2626' : '#16a34a'\">{{ s.twin_error_cm > 0 ? '+' : '' }}{{ s.twin_error_cm }} cm</text>\n      <text x=\"347\" y=\"162\" text-anchor=\"middle\" font-size=\"8.5\" :fill=\"Math.abs(s.twin_error_cm) > 4.5 ? '#dc2626' : '#16a34a'\">{{ Math.abs(s.twin_error_cm) > 4.5 ? 'Leak / Mismatch!' : 'Twin Matches ✓' }}</text>\n\n      <!-- RIGHT: DIGITAL TWIN TANK -->\n      <text x=\"472\" y=\"48\" text-anchor=\"middle\" font-size=\"10\" font-weight=\"bold\" fill=\"#4338ca\">Math: A·dh/dt = Qin − k√h</text>\n      <rect x=\"408\" y=\"60\" width=\"130\" height=\"182\" rx=\"6\" fill=\"#eef2ff\" stroke=\"#4338ca\" stroke-width=\"2.5\" stroke-dasharray=\"7,4\"/>\n      <rect x=\"411\" :y=\"240 - clamp(s.twin_cm)*1.78\" width=\"124\" :height=\"clamp(s.twin_cm)*1.78\" fill=\"#6366f1\" opacity=\"0.78\"/>\n      <line x1=\"405\" :y1=\"240 - clamp(s.setpoint_cm)*1.78\" x2=\"541\" :y2=\"240 - clamp(s.setpoint_cm)*1.78\" stroke=\"#dc2626\" stroke-width=\"2\" stroke-dasharray=\"5,3\"/>\n\n      <text x=\"473\" y=\"262\" text-anchor=\"middle\" font-size=\"12\" font-weight=\"bold\" fill=\"#312e81\">2. DIGITAL TWIN</text>\n      <text x=\"473\" y=\"280\" text-anchor=\"middle\" font-size=\"15\" font-weight=\"bold\" fill=\"#4f46e5\">{{ s.twin_cm }} cm</text>\n      <text x=\"473\" y=\"295\" text-anchor=\"middle\" font-size=\"10\" fill=\"#475569\">Predicted Water Level</text>\n    </svg>\n\n    <!-- 3 Plain-English Score Cards -->\n    <div style=\"display:grid; grid-template-columns: repeat(3, 1fr); gap:8px; margin-top:10px;\">\n      <div style=\"background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:8px 10px;\">\n        <div style=\"font-size:10.5px; color:#64748b;\">AVG PUMP EFFORT</div>\n        <div style=\"font-size:16px; font-weight:700; color:#0284c7;\">{{ s.avg_duty_pct }}%</div>\n        <div style=\"font-size:10px; color:#64748b;\">Rolling 2-min duty cycle</div>\n      </div>\n      <div style=\"background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:8px 10px;\">\n        <div style=\"font-size:10.5px; color:#64748b;\">PUMP ON/OFF SWITCHES</div>\n        <div style=\"font-size:16px; font-weight:700; color:#f97316;\">{{ s.switch_count }} times</div>\n        <div style=\"font-size:10px; color:#64748b;\">Higher in On/Off = more wear</div>\n      </div>\n      <div style=\"background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:8px 10px;\">\n        <div style=\"font-size:10.5px; color:#64748b;\">AVG TWIN DIFFERENCE</div>\n        <div style=\"font-size:16px; font-weight:700; color:#4f46e5;\">{{ s.mae_twin_cm }} cm</div>\n        <div style=\"font-size:10px; color:#64748b;\">Lower = closer twin match</div>\n      </div>\n    </div>\n  </div>\n</template>\n<script>\nexport default {\n  computed: {\n    s() {\n      return this.msg?.payload?.s || {\n        real_cm: 25, twin_cm: 25, setpoint_cm: 60, twin_error_cm: 0,\n        mae_twin_cm: 0, pump_pct: 0, avg_duty_pct: 0, switch_count: 0,\n        q_in_lpm: 0, q_out_lpm: 0, mode: 'PID', valve_open: true, safety_tripped: false\n      };\n    }\n  },\n  methods: {\n    clamp(v) {\n      const n = Number(v) || 0;\n      return Math.max(0, Math.min(100, n));\n    }\n  }\n}\n</script>",
+        "storeOutMessages": true,
+        "passthru": true,
+        "resendOnRefresh": true,
+        "templateScope": "local",
+        "className": "",
+        "x": 630,
+        "y": 150,
+        "wires": [
+            []
+        ],
+        "z": "b1c4362a9860a75d"
+    },
+    {
+        "id": "ui-mode-btns",
+        "type": "ui-button-group",
+        "name": "Pump Control Strategy",
+        "group": "g-controls",
+        "order": 1,
+        "width": "5",
+        "height": "1",
+        "label": "Step 1: Pump Strategy",
+        "className": "",
+        "rounded": true,
+        "useThemeColors": true,
+        "passthru": false,
+        "options": [
+            {
+                "label": "PID (Smooth Speed)",
+                "icon": "",
+                "value": "PID",
+                "valueType": "str",
+                "color": "#0284c7"
+            },
+            {
+                "label": "On/Off (100% or 0%)",
+                "icon": "",
+                "value": "ONOFF",
+                "valueType": "str",
+                "color": "#f97316"
+            }
+        ],
+        "topic": "tank/cmd/mode",
+        "topicType": "str",
+        "x": 380,
+        "y": 340,
+        "wires": [
+            [
+                "mqtt-out-cmd"
+            ]
+        ],
+        "z": "b1c4362a9860a75d"
+    },
+    {
+        "id": "ui-sp-clean",
+        "type": "ui-slider",
+        "group": "g-controls",
+        "name": "Target Water Level",
+        "label": "Step 2: Target Water Level (cm)",
+        "tooltip": "Slide to change target water height",
+        "order": 2,
+        "width": "5",
+        "height": "1",
+        "passthru": false,
+        "outs": "end",
+        "topic": "tank/cmd/setpoint",
+        "topicType": "str",
+        "thumbLabel": "true",
+        "showTicks": "always",
+        "min": 15,
+        "max": 85,
+        "step": 5,
+        "className": "",
+        "iconPrepend": "",
+        "iconAppend": "",
+        "color": "#0284c7",
+        "colorTrack": "",
+        "colorThumb": "",
+        "showTextField": true,
+        "x": 380,
+        "y": 390,
+        "wires": [
+            [
+                "mqtt-out-cmd"
+            ]
+        ],
+        "z": "b1c4362a9860a75d"
+    },
+    {
+        "id": "ui-valve-clean",
+        "type": "ui-switch",
+        "name": "Bottom Drain Valve",
+        "label": "Step 3: Bottom Drain Valve (Open / Shut)",
+        "group": "g-controls",
+        "order": 3,
+        "width": "5",
+        "height": "1",
+        "passthru": false,
+        "decouple": false,
+        "topic": "tank/cmd/valve",
+        "topicType": "str",
+        "style": "",
+        "className": "",
+        "layout": "row-spread",
+        "clickableArea": "switch",
+        "onvalue": "true",
+        "onvalueType": "str",
+        "onicon": "",
+        "oncolor": "",
+        "offvalue": "false",
+        "offvalueType": "str",
+        "officon": "",
+        "offcolor": "",
+        "x": 400,
+        "y": 440,
+        "wires": [
+            [
+                "mqtt-out-cmd"
+            ]
+        ],
+        "z": "b1c4362a9860a75d"
+    },
+    {
+        "id": "ui-leak-clean",
+        "type": "ui-switch",
+        "name": "Simulate Tank Leak",
+        "label": "Test Fault: Simulate Unexpected Tank Leak",
+        "group": "g-controls",
+        "order": 4,
+        "width": "5",
+        "height": "1",
+        "passthru": false,
+        "decouple": false,
+        "topic": "tank/cmd/leak",
+        "topicType": "str",
+        "style": "",
+        "className": "",
+        "layout": "row-spread",
+        "clickableArea": "switch",
+        "onvalue": "70",
+        "onvalueType": "str",
+        "onicon": "",
+        "oncolor": "",
+        "offvalue": "0",
+        "offvalueType": "str",
+        "officon": "",
+        "offcolor": "",
+        "x": 400,
+        "y": 490,
+        "wires": [
+            [
+                "mqtt-out-cmd"
+            ]
+        ],
+        "z": "b1c4362a9860a75d"
+    },
+    {
+        "id": "ui-float-clean",
+        "type": "ui-switch",
+        "name": "Test Float Switch Cutoff",
+        "label": "Test Safety: Trigger 92cm Float Switch",
+        "group": "g-controls",
+        "order": 5,
+        "width": "5",
+        "height": "1",
+        "passthru": false,
+        "decouple": false,
+        "topic": "tank/cmd/float_test",
+        "topicType": "str",
+        "style": "",
+        "className": "",
+        "layout": "row-spread",
+        "clickableArea": "switch",
+        "onvalue": "true",
+        "onvalueType": "str",
+        "onicon": "",
+        "oncolor": "",
+        "offvalue": "false",
+        "offvalueType": "str",
+        "officon": "",
+        "offcolor": "",
+        "x": 400,
+        "y": 540,
+        "wires": [
+            [
+                "mqtt-out-cmd"
+            ]
+        ],
+        "z": "b1c4362a9860a75d"
+    },
+    {
+        "id": "ui-btn-whatif-clean",
+        "type": "ui-button",
+        "group": "g-controls",
+        "name": "Run What-If Prediction",
+        "label": "Predict Next 90s on Twin",
+        "order": 6,
+        "width": "3",
+        "height": "1",
+        "emulateClick": false,
+        "tooltip": "Fast-forward 90 seconds in the Digital Twin to verify safety",
+        "color": "",
+        "bgcolor": "",
+        "className": "",
+        "icon": "mdi-fast-forward",
+        "iconPosition": "left",
+        "payload": "{}",
+        "payloadType": "str",
+        "topic": "tank/cmd/whatif",
+        "topicType": "str",
+        "buttonColor": "#4f46e5",
+        "textColor": "#ffffff",
+        "iconColor": "#ffffff",
+        "enableClick": true,
+        "enablePointerdown": false,
+        "pointerdownPayload": "",
+        "pointerdownPayloadType": "str",
+        "enablePointerup": false,
+        "pointerupPayload": "",
+        "pointerupPayloadType": "str",
+        "x": 390,
+        "y": 590,
+        "wires": [
+            [
+                "mqtt-out-cmd"
+            ]
+        ],
+        "z": "b1c4362a9860a75d"
+    },
+    {
+        "id": "ui-btn-sync-clean",
+        "type": "ui-button",
+        "group": "g-controls",
+        "name": "Re-Sync Twin",
+        "label": "Re-Sync Twin",
+        "order": 7,
+        "width": "2",
+        "height": "1",
+        "emulateClick": false,
+        "tooltip": "Reset Digital Twin level to match Real Tank level",
+        "color": "",
+        "bgcolor": "",
+        "className": "",
+        "icon": "mdi-sync",
+        "iconPosition": "left",
+        "payload": "sync",
+        "payloadType": "str",
+        "topic": "tank/cmd/sync_twin",
+        "topicType": "str",
+        "buttonColor": "#0284c7",
+        "textColor": "#ffffff",
+        "iconColor": "#ffffff",
+        "enableClick": true,
+        "enablePointerdown": false,
+        "pointerdownPayload": "",
+        "pointerdownPayloadType": "str",
+        "enablePointerup": false,
+        "pointerupPayload": "",
+        "pointerupPayloadType": "str",
+        "x": 370,
+        "y": 640,
+        "wires": [
+            [
+                "mqtt-out-cmd"
+            ]
+        ],
+        "z": "b1c4362a9860a75d"
+    },
+    {
+        "id": "ui-whatif-box",
+        "type": "ui-template",
+        "group": "g-controls",
+        "page": "",
+        "ui": "",
+        "name": "Plain-English What-If Result",
+        "order": 8,
+        "width": "5",
+        "height": "3",
+        "head": "",
+        "format": "<template>\n  <div style=\"font-family: system-ui, sans-serif; background:#eef2ff; border:1px solid #c7d2fe; border-radius:8px; padding:10px 12px; font-size:12px; color:#1e1b4b;\">\n    <div style=\"display:flex; justify-content:space-between; font-weight:700; margin-bottom:5px;\">\n      <span>🔮 90-Second \"What-If\" Twin Test ({{ w.strategy || 'PID' }})</span>\n      <span :style=\"{ color: w.safe_to_apply !== false ? '#16a34a' : '#dc2626' }\">{{ w.safe_to_apply !== false ? '✓ SAFE' : '⚠ UNSAFE' }}</span>\n    </div>\n    <div style=\"line-height:1.5; color:#312e81;\">\n      <div>• Predicted final water level: <b>{{ w.final_cm ?? '--' }} cm</b> (Target: {{ w.target_sp_cm ?? '--' }} cm)</div>\n      <div>• Predicted max overshoot: <b>{{ w.overshoot_cm ?? 0 }} cm</b></div>\n      <div>• Time to settle near target: <b>{{ w.settling_time_s ?? '--' }} seconds</b></div>\n      <div>• Predicted pump ON/OFF switches: <b>{{ w.predicted_switches ?? 0 }}</b></div>\n    </div>\n  </div>\n</template>\n<script>\nexport default {\n  computed: {\n    w() { return this.msg?.payload?.w || {}; }\n  }\n}\n</script>",
+        "storeOutMessages": true,
+        "passthru": true,
+        "resendOnRefresh": true,
+        "templateScope": "local",
+        "className": "",
+        "x": 630,
+        "y": 210,
+        "wires": [
+            []
+        ],
+        "z": "b1c4362a9860a75d"
+    },
+    {
+        "id": "mqtt-out-cmd",
+        "type": "mqtt out",
+        "name": "Send Command to Twin/Pump",
+        "topic": "",
+        "qos": "0",
+        "retain": "false",
+        "respTopic": "",
+        "contentType": "",
+        "userProps": "",
+        "correl": "",
+        "expiry": "",
+        "broker": "dt2-mqtt-broker",
+        "x": 660,
+        "y": 490,
+        "wires": [],
+        "z": "b1c4362a9860a75d"
+    },
+    {
+        "id": "ui-clean-chart",
+        "type": "ui-chart",
+        "group": "g-graph",
+        "name": "Water Level Comparison Graph",
+        "label": "Real Tank (Blue) vs. Digital Twin (Purple) vs. Target Setpoint (Black)",
+        "order": 1,
+        "chartType": "line",
+        "category": "topic",
+        "categoryType": "msg",
+        "xAxisLabel": "Time",
+        "xAxisProperty": "",
+        "xAxisPropertyType": "timestamp",
+        "xAxisType": "time",
+        "xAxisFormat": "",
+        "xAxisFormatType": "auto",
+        "xmin": "",
+        "xmax": "",
+        "yAxisLabel": "Water Height (cm)",
+        "yAxisProperty": "payload",
+        "yAxisPropertyType": "msg",
+        "ymin": "0",
+        "ymax": "100",
+        "bins": 10,
+        "action": "append",
+        "stackSeries": false,
+        "pointShape": "false",
+        "pointRadius": 2,
+        "showLegend": true,
+        "removeOlder": "2",
+        "removeOlderUnit": "60",
+        "removeOlderPoints": "300",
+        "colors": [
+            "#0284c7",
+            "#6366f1",
+            "#0f172a"
+        ],
+        "textColor": [
+            "#334155"
+        ],
+        "textColorDefault": true,
+        "gridColor": [
+            "#e2e8f0"
+        ],
+        "gridColorDefault": true,
+        "width": "12",
+        "height": "5",
+        "className": "",
+        "interpolation": "linear",
+        "x": 630,
+        "y": 270,
+        "wires": [
+            []
+        ],
+        "z": "b1c4362a9860a75d"
+    },
+    {
+        "id": "dt2-mqtt-broker",
+        "type": "mqtt-broker",
+        "name": "Local Aedes MQTT (1883)",
+        "broker": "127.0.0.1",
+        "port": "1883",
+        "clientid": "nodered-clean-ui",
+        "autoConnect": true,
+        "usetls": false,
+        "protocolVersion": "4",
+        "keepalive": "60",
+        "cleansession": true,
+        "z": "b1c4362a9860a75d"
+    },
+    {
+        "id": "dt2-ui-base",
+        "type": "ui-base",
+        "name": "Water Tank Digital Twin",
+        "path": "/dashboard",
+        "includeClientData": true,
+        "acceptsClientConfig": [
+            "ui-notification",
+            "ui-control"
+        ],
+        "showPathInSidebar": false,
+        "navigationStyle": "default",
+        "titleBarStyle": "default",
+        "z": "b1c4362a9860a75d"
+    },
+    {
+        "id": "dt2-ui-theme",
+        "type": "ui-theme",
+        "name": "Clean Guided Theme",
+        "colors": {
+            "surface": "#ffffff",
+            "primary": "#0284c7",
+            "bgPage": "#f1f5f9",
+            "groupBg": "#ffffff",
+            "groupOutline": "#e2e8f0"
+        },
+        "sizes": {
+            "pagePadding": "14px",
+            "groupGap": "14px",
+            "groupBorderRadius": "10px",
+            "widgetGap": "10px",
+            "density": "default"
+        },
+        "z": "b1c4362a9860a75d"
+    },
+    {
+        "id": "dt2-ui-page",
+        "type": "ui-page",
+        "name": "Water Tank Digital Twin",
+        "ui": "dt2-ui-base",
+        "path": "/water-tank",
+        "icon": "mdi-water",
+        "layout": "grid",
+        "theme": "dt2-ui-theme",
+        "breakpoints": [
+            {
+                "name": "Default",
+                "px": "0",
+                "cols": "12"
+            }
+        ],
+        "order": 1,
+        "className": "",
+        "visible": "true",
+        "disabled": "false",
+        "z": "b1c4362a9860a75d"
+    },
+    {
+        "id": "g-visual",
+        "type": "ui-group",
+        "name": "1. Live Visual View — Simulated Real Tank vs. Digital Twin",
+        "page": "dt2-ui-page",
+        "width": "7",
+        "height": "1",
+        "order": 1,
+        "showTitle": true,
+        "className": "",
+        "visible": "true",
+        "disabled": "false",
+        "groupType": "default",
+        "z": "b1c4362a9860a75d"
+    },
+    {
+        "id": "g-controls",
+        "type": "ui-group",
+        "name": "2. Control Panel — Try Changing Settings Here",
+        "page": "dt2-ui-page",
+        "width": "5",
+        "height": "1",
+        "order": 2,
+        "showTitle": true,
+        "className": "",
+        "visible": "true",
+        "disabled": "false",
+        "groupType": "default",
+        "z": "b1c4362a9860a75d"
+    },
+    {
+        "id": "g-graph",
+        "type": "ui-group",
+        "name": "3. Live Water Level Graph — Real Tank vs. Digital Twin vs. Target (cm)",
+        "page": "dt2-ui-page",
+        "width": "12",
+        "height": "1",
+        "order": 3,
+        "showTitle": true,
+        "className": "",
+        "visible": "true",
+        "disabled": "false",
+        "groupType": "default",
+        "z": "b1c4362a9860a75d"
+    }
+]
