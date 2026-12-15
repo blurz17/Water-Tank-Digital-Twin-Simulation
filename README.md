@@ -13,6 +13,7 @@ Complete **Explicit Hardware-in-the-Loop (HIL)** Digital Twin linking a **simpli
 | **Editable Word Report (`.docx`)** | `docs/Water_Tank_Digital_Twin_Report.docx` | Ready for printing — fill in `[Student Name]`, `[Student ID]`, and `[University]` on the Cover Page and print! |
 | **Print-Ready A4 PDF (`.pdf`)** | `docs/Water_Tank_Digital_Twin_Report.pdf` | Clean white-background A4 PDF (Abstract, Literature Review & Related-Work Comparison Table, Architecture, Wiring Schematic, Math Model, C++ & Python Codes, Demo Results, Conclusion, IEEE References) |
 | **Markdown Report** | `docs/PROJECT_REPORT_AND_DOCS.md` | Full web-viewable academic report |
+| **Egyptian-Arabic Study & Defense Guide (PDF & MD)** | `docs/SHARH_EL_MASHROO3_BEL_MASRY.pdf` / `.md` | Concise 4-page RTL study guide explaining hardware, pins, protocols, C++ line-by-line, and Digital Twin |
 
 ---
 
