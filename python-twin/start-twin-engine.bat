@@ -1,6 +1,6 @@
 @echo off
-title Python Water Tank Digital Twin Engine
+title Python Water Tank Digital Twin Engine + Dashboard (http://localhost:8050)
 cd /d "%~dp0"
-echo Starting Mass-Balance Digital Twin Engine (5 Hz MQTT)...
-"%~dp0.venv\Scripts\python.exe" "%~dp0digital_twin_engine.py"
+echo Starting Unified Digital Twin Engine + Python Web Dashboard (http://localhost:8050) ...
+"%~dp0.venv\Scripts\python.exe" "%~dp0..\python-dashboard\app.py"
 pause

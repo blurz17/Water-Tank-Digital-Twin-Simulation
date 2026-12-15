@@ -18,10 +18,16 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 from digital_twin_engine import (
-    A_NOMINAL, Q_MAX_NOMINAL, K_VALVE_NOMINAL,
-    A_REAL, Q_MAX_REAL, K_VALVE_REAL, H_SAFETY_M,
-    WaterTankDigitalTwinSystem,
+    DEFAULT_AREA_M2 as A_NOMINAL,
+    DEFAULT_QMAX_M3S as Q_MAX_NOMINAL,
+    DEFAULT_K_VALVE as K_VALVE_NOMINAL,
+    H_SAFETY_M,
+    ExplicitWaterTankTwin,
 )
+
+A_REAL = 0.0124
+Q_MAX_REAL = 2.42e-4
+K_VALVE_REAL = 1.47e-4
 
 RESULTS_DIR = os.path.join(os.path.dirname(__file__), "results")
 os.makedirs(RESULTS_DIR, exist_ok=True)
@@ -84,13 +90,13 @@ def simulate_closed_loop(mode: str, duration_s: float = 180.0, dt: float = 0.2):
 
         # Real tank step
         q_in_real = (pump_act / 100.0) * Q_MAX_REAL
-        h_real = WaterTankDigitalTwinSystem._rk4_step(
+        h_real = ExplicitWaterTankTwin.rk4_step(
             h_real, dt, q_in_real, K_VALVE_REAL + extra_drain, A_REAL
         )
 
         # Digital Twin mass-balance step: A * dh/dt = Q_in - k * sqrt(h)
         q_in_twin = (pump_cmd / 100.0) * Q_MAX_NOMINAL
-        h_twin = WaterTankDigitalTwinSystem._rk4_step(
+        h_twin = ExplicitWaterTankTwin.rk4_step(
             h_twin, dt, q_in_twin, K_VALVE_NOMINAL, A_NOMINAL
         )
 

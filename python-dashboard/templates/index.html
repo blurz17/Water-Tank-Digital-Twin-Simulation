@@ -1,0 +1,718 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Water Tank Digital Twin — Python Interactive Studio</title>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --border: #cbd5e1;
+      --text: #0f172a;
+      --muted: #475569;
+      --blue: #0284c7;
+      --indigo: #4f46e5;
+      --green: #16a34a;
+      --amber: #d97706;
+      --red: #dc2626;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 16px;
+      line-height: 1.4;
+    }
+    .topbar {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .topbar h1 { font-size: 19px; font-weight: 700; color: #0f172a; }
+    .topbar .sub { font-size: 12.5px; color: var(--muted); }
+    .hw-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 14px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 700;
+      border: 1.5px solid;
+    }
+    .hw-live { background: #dcfce7; color: #15803d; border-color: #86efac; }
+    .hw-wait { background: #fef3c7; color: #b45309; border-color: #fcd34d; }
+    .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+    .dot-live { background: #16a34a; box-shadow: 0 0 0 3px rgba(22,163,74,0.25); }
+    .dot-wait { background: #d97706; }
+
+    .diag-banner {
+      border-radius: 9px;
+      padding: 10px 14px;
+      margin-bottom: 14px;
+      font-size: 13px;
+      font-weight: 600;
+      border: 1px solid;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .diag-wait { background: #fffbeb; border-color: #fde68a; color: #92400e; }
+    .diag-ok   { background: #f0f9ff; border-color: #bae6fd; color: #0369a1; }
+    .diag-warn { background: #fff7ed; border-color: #fed7aa; color: #c2410c; }
+    .diag-stop { background: #fef2f2; border-color: #fecaca; color: #b91c1c; }
+
+    .grid-main {
+      display: grid;
+      grid-template-columns: 7fr 5fr;
+      gap: 14px;
+      margin-bottom: 14px;
+    }
+    .grid-bottom {
+      display: grid;
+      grid-template-columns: 7fr 5fr;
+      gap: 14px;
+    }
+    @media (max-width: 1100px) {
+      .grid-main, .grid-bottom { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+    }
+    .card-title {
+      font-size: 14px;
+      font-weight: 700;
+      margin-bottom: 10px;
+      color: #1e293b;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .kpi-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .kpi {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 8px 10px;
+    }
+    .kpi .lbl { font-size: 10.5px; color: #64748b; font-weight: 600; text-transform: uppercase; }
+    .kpi .val { font-size: 17px; font-weight: 700; margin-top: 2px; }
+    .kpi .hint { font-size: 10px; color: #64748b; }
+
+    .wire-box {
+      margin-top: 10px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 8px 11px;
+      font-family: Consolas, monospace;
+      font-size: 11.5px;
+      color: #1e293b;
+    }
+    .wire-box div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 2px 0; }
+
+    .ctrl-section { display: flex; flex-direction: column; gap: 11px; }
+    .mode-btns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    button {
+      cursor: pointer;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 8px 11px;
+      font-size: 12.5px;
+      font-weight: 600;
+      background: #f8fafc;
+      color: #1e293b;
+      transition: all 0.15s;
+    }
+    button:hover { background: #e2e8f0; }
+    button.active-pid { background: var(--blue); color: #fff; border-color: var(--blue); }
+    button.active-onoff { background: #ea580c; color: #fff; border-color: #ea580c; }
+    button.active-manual { background: #475569; color: #fff; border-color: #475569; }
+    .btn-primary { background: var(--indigo); color: #fff; border-color: var(--indigo); }
+    .btn-primary:hover { background: #4338ca; }
+    .btn-blue { background: var(--blue); color: #fff; border-color: var(--blue); }
+    .btn-blue:hover { background: #0369a1; }
+
+    .field-row {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .field-lbl {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: #334155;
+    }
+    input[type="range"] { width: 100%; accent-color: var(--blue); }
+    .toggles-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .toggle-card {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 7px;
+      padding: 7px 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .pid-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 7px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 9px;
+    }
+    .pid-grid label { font-size: 11px; font-weight: 700; color: #475569; display: block; margin-bottom: 3px; }
+    .pid-grid input[type="number"] {
+      width: 100%;
+      padding: 5px 6px;
+      border: 1px solid #cbd5e1;
+      border-radius: 5px;
+      font-size: 12.5px;
+      font-weight: 600;
+    }
+
+    table.comp-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+      margin-top: 8px;
+    }
+    table.comp-table th, table.comp-table td {
+      border: 1px solid #e2e8f0;
+      padding: 6px 8px;
+      text-align: center;
+    }
+    table.comp-table th { background: #f8fafc; color: #334155; font-weight: 700; }
+    .win-badge {
+      background: #dcfce7;
+      color: #15803d;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Top Header + Explicit Wokwi Hardware Connection Status -->
+  <div class="topbar">
+    <div>
+      <h1>Water Tank Level & Pump Control — Python Digital Twin Studio</h1>
+      <div class="sub">Explicit Hardware-in-the-Loop MQTT Link (Wokwi ESP32 &harr; Python RK4 Mass-Balance Model: <b>A&middot;dh/dt = Q<sub>in</sub> &minus; k&radic;h</b>)</div>
+    </div>
+    <div style="display:flex; align-items:center; gap:10px;">
+      <a href="/api/export.csv" style="text-decoration:none;">
+        <button type="button">&#11015; Export CSV Log</button>
+      </a>
+      <div id="hwBadge" class="hw-badge hw-wait">
+        <span id="hwDot" class="dot dot-wait"></span>
+        <span id="hwText">WAITING FOR WOKWI ESP32</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Live Diagnostic Status Banner -->
+  <div id="diagBanner" class="diag-banner diag-wait">
+    <span id="diagText">Connecting to Wokwi MQTT bridge (broker.emqx.io:1883)...</span>
+    <span id="pktInfo" style="font-family:Consolas,monospace; font-size:12px;">Packets: 0</span>
+  </div>
+
+  <!-- Top Row: Dual Animated SVG Tanks + Rich Interactive Control Studio -->
+  <div class="grid-main">
+    <!-- Left Card: Explicit Hardware vs Digital Twin Animated SVG -->
+    <div class="card">
+      <div class="card-title">
+        <span>1. Live Hardware Tank (Wokwi ESP32) vs. Digital Twin Model</span>
+        <button type="button" class="btn-blue" onclick="postControl({sync_twin:true})" style="padding:5px 10px; font-size:11.5px;">&#8635; Sync Twin to Wokwi Sensor</button>
+      </div>
+
+      <svg viewBox="0 0 600 295" style="width:100%; height:auto; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px;">
+        <!-- Pipe Pump -> Hardware Tank -->
+        <polyline id="svgPipeIn" points="72,210 72,34 185,34 185,56" fill="none" stroke="#cbd5e1" stroke-width="7" stroke-linejoin="round"/>
+        <line id="svgStreamIn" x1="185" y1="56" x2="185" y2="236" stroke="#38bdf8" stroke-width="5" stroke-dasharray="6,4" visibility="hidden"/>
+
+        <!-- 12V Submersible Pump (Driven on Wokwi GPIO 25) -->
+        <circle id="svgPumpCircle" cx="72" cy="226" r="28" fill="#94a3b8" stroke="#1e293b" stroke-width="2.5"/>
+        <text x="72" y="230" text-anchor="middle" font-size="11" font-weight="bold" fill="#ffffff">PUMP</text>
+        <text x="72" y="270" text-anchor="middle" font-size="11" font-weight="bold" fill="#0f172a">Wokwi GPIO 25</text>
+        <text id="svgPumpTxt" x="72" y="285" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#0284c7">PWM: 0%</text>
+
+        <!-- Ultrasonic Sensor (Wokwi GPIO 5/18) -->
+        <rect x="202" y="38" width="58" height="15" rx="3" fill="#1e293b"/>
+        <text x="231" y="32" text-anchor="middle" font-size="9.5" font-weight="bold" fill="#334155">HC-SR04 / JSN-SR04T</text>
+        <line id="svgBeam" x1="231" y1="53" x2="231" y2="185" stroke="#0ea5e9" stroke-width="1.5" stroke-dasharray="3,3"/>
+
+        <!-- LEFT TANK: ACTUAL WOKWI ESP32 HARDWARE -->
+        <rect x="155" y="58" width="134" height="180" rx="6" fill="#e2e8f0" stroke="#1e293b" stroke-width="3"/>
+        <rect id="svgRealFill" x="158" y="238" width="128" height="0" fill="#0284c7" opacity="0.84"/>
+        <line id="svgSpLine1" x1="151" y1="130" x2="293" y2="130" stroke="#dc2626" stroke-width="2" stroke-dasharray="5,3"/>
+        <text id="svgSpTxt1" x="162" y="125" font-size="9.5" font-weight="bold" fill="#dc2626">Target: 60 cm</text>
+
+        <!-- Float Switch (Wokwi GPIO 23) -->
+        <circle id="svgFloatLed" cx="277" cy="72" r="6" fill="#22c55e" stroke="#0f172a" stroke-width="1.5"/>
+        <text x="267" y="75" text-anchor="end" font-size="8.5" font-weight="bold" fill="#334155">Float GPIO23</text>
+
+        <text x="222" y="256" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#0f172a">WOKWI ESP32 HARDWARE</text>
+        <text id="svgRealTxt" x="222" y="274" text-anchor="middle" font-size="15" font-weight="bold" fill="#b45309">Waiting...</text>
+        <text id="svgFlowTxt" x="222" y="288" text-anchor="middle" font-size="10" fill="#475569">Flow Pot (GPIO34): 0.0 L/m</text>
+
+        <!-- Drain Valve (Wokwi GPIO 26) -->
+        <line id="svgPipeOut" x1="289" y1="226" x2="352" y2="226" stroke="#0284c7" stroke-width="6"/>
+        <circle id="svgValveCircle" cx="320" cy="226" r="10" fill="#0ea5e9" stroke="#1e293b" stroke-width="1.5"/>
+        <text id="svgValveTxt" x="320" y="210" text-anchor="middle" font-size="9" font-weight="bold" fill="#1e293b">Valve: OPEN</text>
+
+        <!-- Residual Difference Badge -->
+        <rect x="304" y="108" width="98" height="58" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+        <text x="353" y="125" text-anchor="middle" font-size="9.5" font-weight="bold" fill="#64748b">TWIN RESIDUAL</text>
+        <text id="svgErrTxt" x="353" y="144" text-anchor="middle" font-size="13" font-weight="bold" fill="#16a34a">0.0 cm</text>
+        <text id="svgErrSub" x="353" y="158" text-anchor="middle" font-size="8.5" fill="#64748b">h_wokwi &minus; h_twin</text>
+
+        <!-- RIGHT TANK: PYTHON DIGITAL TWIN -->
+        <text x="485" y="45" text-anchor="middle" font-size="10" font-weight="bold" fill="#4338ca">ODE: A&middot;dh/dt = Qin &minus; k&radic;h</text>
+        <rect x="418" y="58" width="134" height="180" rx="6" fill="#eef2ff" stroke="#4338ca" stroke-width="2.5" stroke-dasharray="7,4"/>
+        <rect id="svgTwinFill" x="421" y="184" width="128" height="54" fill="#6366f1" opacity="0.78"/>
+        <line id="svgSpLine2" x1="414" y1="130" x2="556" y2="130" stroke="#dc2626" stroke-width="2" stroke-dasharray="5,3"/>
+
+        <text x="485" y="256" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#312e81">PYTHON DIGITAL TWIN</text>
+        <text id="svgTwinTxt" x="485" y="274" text-anchor="middle" font-size="15" font-weight="bold" fill="#4f46e5">30.0 cm</text>
+        <text id="svgTwinFlow" x="485" y="288" text-anchor="middle" font-size="10" fill="#475569">Qin: 0.0 L/m | Qout: 0.0 L/m</text>
+      </svg>
+
+      <!-- Live Bi-Directional MQTT Wire Inspector -->
+      <div class="wire-box">
+        <div><b style="color:#15803d;">Wokwi ESP32 &rarr; Python (MQTT RX):</b> <span id="rxJson">Waiting for Wokwi simulation...</span></div>
+        <div><b style="color:#0369a1;">Python &rarr; Wokwi ESP32 (MQTT TX):</b> <span id="txCmd">None yet</span></div>
+      </div>
+
+      <!-- 4 KPI Metrics -->
+      <div class="kpi-row">
+        <div class="kpi">
+          <div class="lbl">Avg Pump Duty</div>
+          <div id="kpiDuty" class="val" style="color:#0284c7;">0.0%</div>
+          <div class="hint">Rolling 2-min mean</div>
+        </div>
+        <div class="kpi">
+          <div class="lbl">Pump Switches</div>
+          <div id="kpiSw" class="val" style="color:#ea580c;">0</div>
+          <div class="hint">Relay wear count</div>
+        </div>
+        <div class="kpi">
+          <div class="lbl">Pump Energy</div>
+          <div id="kpiWh" class="val" style="color:#16a34a;">0.000 Wh</div>
+          <div class="hint">18W 12V DC pump</div>
+        </div>
+        <div class="kpi">
+          <div class="lbl">Twin MAE Error</div>
+          <div id="kpiMae" class="val" style="color:#4f46e5;">0.00 cm</div>
+          <div class="hint">|h_wokwi &minus; h_twin|</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right Card: Rich Control, PID Tuning & Twin Calibration -->
+    <div class="card ctrl-section">
+      <div class="card-title">
+        <span>2. Pump Controller & Live PID / Model Tuning</span>
+        <button type="button" onclick="postControl({reset_stats:true})" style="padding:4px 9px; font-size:11px;">Reset Stats</button>
+      </div>
+
+      <div class="field-row">
+        <div class="field-lbl"><span>Control Strategy (Commands Wokwi Pump GPIO 25)</span></div>
+        <div class="mode-btns">
+          <button id="btnModePID" type="button" class="active-pid" onclick="setMode('PID')">PID (Smooth PWM)</button>
+          <button id="btnModeONOFF" type="button" onclick="setMode('ONOFF')">On/Off (&plusmn;Hyst)</button>
+          <button id="btnModeMANUAL" type="button" onclick="setMode('MANUAL')">Manual PWM</button>
+        </div>
+      </div>
+
+      <div class="field-row">
+        <div class="field-lbl">
+          <span>Target Water Level Setpoint</span>
+          <span id="spValLbl" style="color:var(--blue);">60 cm</span>
+        </div>
+        <input id="spSlider" type="range" min="10" max="88" step="1" value="60"
+               oninput="document.getElementById('spValLbl').textContent=this.value+' cm'"
+               onchange="postControl({setpoint_cm: Number(this.value)})" />
+      </div>
+
+      <div id="manualRow" class="field-row" style="display:none;">
+        <div class="field-lbl">
+          <span>Manual Open-Loop Pump Speed</span>
+          <span id="manValLbl" style="color:#475569;">50%</span>
+        </div>
+        <input id="manSlider" type="range" min="0" max="100" step="2" value="50"
+               oninput="document.getElementById('manValLbl').textContent=this.value+'%'"
+               onchange="postControl({manual_pwm_pct: Number(this.value)})" />
+      </div>
+
+      <div class="toggles-grid">
+        <div class="toggle-card">
+          <span>Drain Valve (GPIO 26)</span>
+          <input id="chkValve" type="checkbox" checked onchange="postControl({valve_open: this.checked})" />
+        </div>
+        <div class="toggle-card" title="Use Wokwi's Flow Potentiometer (GPIO 34) as Twin inflow Qin">
+          <span>Twin Qin from Flow Pot</span>
+          <input id="chkFlowPot" type="checkbox" onchange="postControl({use_flow_pot: this.checked})" />
+        </div>
+      </div>
+
+      <div class="field-row">
+        <div class="field-lbl"><span>Live PID Gains, Hysteresis & Tank Area Calibration</span></div>
+        <div class="pid-grid">
+          <div>
+            <label>Kp</label>
+            <input id="inKp" type="number" step="0.2" value="6.5" onchange="applyTuning()" />
+          </div>
+          <div>
+            <label>Ki</label>
+            <input id="inKi" type="number" step="0.05" value="0.70" onchange="applyTuning()" />
+          </div>
+          <div>
+            <label>Kd</label>
+            <input id="inKd" type="number" step="0.1" value="2.00" onchange="applyTuning()" />
+          </div>
+          <div>
+            <label>Hyst (&plusmn;cm)</label>
+            <input id="inHyst" type="number" step="0.5" value="3.0" onchange="applyTuning()" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Extra Feature: 120s What-If Strategy Race (PID vs On/Off) -->
+      <div style="border-top:1px solid #e2e8f0; padding-top:10px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+          <span style="font-size:13px; font-weight:700; color:#312e81;">3. "What-If" Strategy Race (120s Twin Lookahead)</span>
+          <button type="button" class="btn-primary" onclick="runWhatIf()" style="padding:5px 11px; font-size:11.5px;">&#9654; Run PID vs. On/Off Race</button>
+        </div>
+        <table class="comp-table">
+          <thead>
+            <tr>
+              <th>Metric (120s Prediction)</th>
+              <th style="color:#0284c7;">PID Control</th>
+              <th style="color:#ea580c;">On/Off Control</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Max Overshoot</td>
+              <td id="wiPidOs">-- cm</td>
+              <td id="wiOnOs">-- cm</td>
+            </tr>
+            <tr>
+              <td>Settling Time (&plusmn;1.5 cm)</td>
+              <td id="wiPidSet">-- s</td>
+              <td id="wiOnSet">-- s</td>
+            </tr>
+            <tr>
+              <td>Avg Pump Duty</td>
+              <td id="wiPidDuty">-- %</td>
+              <td id="wiOnDuty">-- %</td>
+            </tr>
+            <tr>
+              <td>Predicted Pump Switches</td>
+              <td id="wiPidSw">--</td>
+              <td id="wiOnSw">--</td>
+            </tr>
+          </tbody>
+        </table>
+        <div style="margin-top:6px; font-size:12px; display:flex; justify-content:space-between; align-items:center;">
+          <span>Recommended Before Applying to Wokwi Pump:</span>
+          <span id="wiWinner" class="win-badge">PID RECOMMENDED</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom Row: Live Hardware vs Twin Telemetry Chart + What-If Trajectory Chart -->
+  <div class="grid-bottom">
+    <div class="card">
+      <div class="card-title">
+        <span>4. Live Real-Time Trajectory: Wokwi Hardware Level vs. Digital Twin vs. Setpoint</span>
+        <span style="font-size:11.5px; color:#64748b; font-weight:500;">Blue = Wokwi Ultrasonic | Indigo = Twin ODE | Red Dashed = Setpoint</span>
+      </div>
+      <canvas id="liveChart" width="760" height="230" style="width:100%; height:230px;"></canvas>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>5. "What-If" Predicted Step-Response Curve (PID vs. On/Off)</span>
+        <span style="font-size:11.5px; color:#64748b; font-weight:500;">Blue = Predicted PID | Orange = Predicted On/Off</span>
+      </div>
+      <canvas id="whatifChart" width="540" height="230" style="width:100%; height:230px;"></canvas>
+    </div>
+  </div>
+
+<script>
+  let userEditing = false;
+
+  async function postControl(payload) {
+    await fetch('/api/control', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(payload)
+    });
+  }
+
+  function setMode(m) {
+    postControl({mode: m});
+    updateModeButtons(m);
+  }
+
+  function updateModeButtons(m) {
+    document.getElementById('btnModePID').className = (m === 'PID') ? 'active-pid' : '';
+    document.getElementById('btnModeONOFF').className = (m === 'ONOFF') ? 'active-onoff' : '';
+    document.getElementById('btnModeMANUAL').className = (m === 'MANUAL') ? 'active-manual' : '';
+    document.getElementById('manualRow').style.display = (m === 'MANUAL') ? 'flex' : 'none';
+  }
+
+  function applyTuning() {
+    postControl({
+      kp: Number(document.getElementById('inKp').value),
+      ki: Number(document.getElementById('inKi').value),
+      kd: Number(document.getElementById('inKd').value),
+      hyst_cm: Number(document.getElementById('inHyst').value)
+    });
+  }
+
+  async function runWhatIf() {
+    const sp = Number(document.getElementById('spSlider').value);
+    const res = await fetch('/api/whatif', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({setpoint_cm: sp, horizon_s: 120})
+    });
+    const data = await res.json();
+    if (data.whatif) renderWhatIf(data.whatif);
+  }
+
+  function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+
+  function renderState(s) {
+    const badge = document.getElementById('hwBadge');
+    const dot = document.getElementById('hwDot');
+    const hwText = document.getElementById('hwText');
+    if (s.wokwi_connected) {
+      badge.className = 'hw-badge hw-live';
+      dot.className = 'dot dot-live';
+      hwText.textContent = 'WOKWI ESP32 CONNECTED (LIVE MQTT)';
+    } else {
+      badge.className = 'hw-badge hw-wait';
+      dot.className = 'dot dot-wait';
+      hwText.textContent = 'WAITING FOR WOKWI ESP32';
+    }
+
+    const banner = document.getElementById('diagBanner');
+    document.getElementById('diagText').textContent = s.diag_text;
+    document.getElementById('pktInfo').textContent =
+      `Wokwi Packets: ${s.packet_count}` + (s.packet_age_s !== null ? ` (last ${s.packet_age_s}s ago)` : '');
+    if (s.diag_code === 'WAITING_WOKWI') banner.className = 'diag-banner diag-wait';
+    else if (s.diag_code === 'SAFETY_CUTOFF') banner.className = 'diag-banner diag-stop';
+    else if (s.diag_code === 'MODEL_DIVERGENCE') banner.className = 'diag-banner diag-warn';
+    else banner.className = 'diag-banner diag-ok';
+
+    // SVG Tanks
+    const spY = 238 - clamp(s.setpoint_cm, 0, 100) * 1.78;
+    document.getElementById('svgSpLine1').setAttribute('y1', spY);
+    document.getElementById('svgSpLine1').setAttribute('y2', spY);
+    document.getElementById('svgSpTxt1').setAttribute('y', Math.max(70, spY - 5));
+    document.getElementById('svgSpTxt1').textContent = `Target: ${s.setpoint_cm} cm`;
+    document.getElementById('svgSpLine2').setAttribute('y1', spY);
+    document.getElementById('svgSpLine2').setAttribute('y2', spY);
+
+    if (s.wokwi_connected && s.real_cm !== null) {
+      const hPx = clamp(s.real_cm, 0, 100) * 1.78;
+      const yPx = 238 - hPx;
+      document.getElementById('svgRealFill').setAttribute('y', yPx);
+      document.getElementById('svgRealFill').setAttribute('height', hPx);
+      document.getElementById('svgBeam').setAttribute('y2', yPx);
+      document.getElementById('svgRealTxt').textContent = `${s.real_cm.toFixed(1)} cm`;
+      document.getElementById('svgRealTxt').setAttribute('fill', '#0284c7');
+      document.getElementById('svgStreamIn').setAttribute('y2', yPx);
+    } else {
+      document.getElementById('svgRealFill').setAttribute('height', 0);
+      document.getElementById('svgRealTxt').textContent = 'Start Wokwi...';
+      document.getElementById('svgRealTxt').setAttribute('fill', '#b45309');
+    }
+
+    const twinHPx = clamp(s.twin_cm, 0, 100) * 1.78;
+    document.getElementById('svgTwinFill').setAttribute('y', 238 - twinHPx);
+    document.getElementById('svgTwinFill').setAttribute('height', twinHPx);
+    document.getElementById('svgTwinTxt').textContent = `${s.twin_cm.toFixed(1)} cm`;
+    document.getElementById('svgTwinFlow').textContent = `Qin: ${s.q_in_lpm} L/m | Qout: ${s.q_out_lpm} L/m`;
+    document.getElementById('svgFlowTxt').textContent = `Flow Pot (GPIO34): ${s.hw_flow_lpm} L/m`;
+
+    const pumpOn = s.wokwi_connected && s.pump_pct > 2 && !s.safety_tripped;
+    document.getElementById('svgPumpCircle').setAttribute('fill', pumpOn ? '#10b981' : '#94a3b8');
+    document.getElementById('svgPipeIn').setAttribute('stroke', pumpOn ? '#0284c7' : '#cbd5e1');
+    document.getElementById('svgStreamIn').setAttribute('visibility', pumpOn ? 'visible' : 'hidden');
+    document.getElementById('svgPumpTxt').textContent = `PWM: ${Math.round(s.pump_pct)}%`;
+
+    document.getElementById('svgValveCircle').setAttribute('fill', s.valve_open ? '#0ea5e9' : '#ef4444');
+    document.getElementById('svgPipeOut').setAttribute('stroke', s.valve_open ? '#0284c7' : '#94a3b8');
+    document.getElementById('svgValveTxt').textContent = `Valve: ${s.valve_open ? 'OPEN' : 'SHUT'}`;
+    document.getElementById('svgFloatLed').setAttribute('fill', s.safety_tripped ? '#ef4444' : '#22c55e');
+
+    const errSign = s.twin_error_cm > 0 ? '+' : '';
+    document.getElementById('svgErrTxt').textContent = s.wokwi_connected ? `${errSign}${s.twin_error_cm} cm` : '-- cm';
+    document.getElementById('svgErrTxt').setAttribute('fill', Math.abs(s.twin_error_cm) > 6 ? '#dc2626' : '#16a34a');
+
+    // Wire inspector & KPIs
+    document.getElementById('rxJson').textContent = s.last_rx_json;
+    document.getElementById('txCmd').textContent = s.last_tx_cmd;
+    document.getElementById('kpiDuty').textContent = `${s.avg_duty_pct}%`;
+    document.getElementById('kpiSw').textContent = s.switch_count;
+    document.getElementById('kpiWh').textContent = `${s.energy_wh.toFixed(3)} Wh`;
+    document.getElementById('kpiMae').textContent = `${s.mae_twin_cm.toFixed(2)} cm`;
+
+    updateModeButtons(s.mode);
+    if (document.activeElement.tagName !== 'INPUT') {
+      document.getElementById('spSlider').value = s.setpoint_cm;
+      document.getElementById('spValLbl').textContent = `${s.setpoint_cm} cm`;
+      document.getElementById('chkValve').checked = s.valve_open;
+      document.getElementById('chkFlowPot').checked = s.use_flow_pot;
+      document.getElementById('inKp').value = s.kp;
+      document.getElementById('inKi').value = s.ki;
+      document.getElementById('inKd').value = s.kd;
+      document.getElementById('inHyst').value = s.hyst_cm;
+    }
+  }
+
+  function renderWhatIf(w) {
+    if (!w || !w.pid || !w.onoff) return;
+    document.getElementById('wiPidOs').textContent = `${w.pid.overshoot_cm} cm`;
+    document.getElementById('wiOnOs').textContent = `${w.onoff.overshoot_cm} cm`;
+    document.getElementById('wiPidSet').textContent = `${w.pid.settling_time_s} s`;
+    document.getElementById('wiOnSet').textContent = `${w.onoff.settling_time_s} s`;
+    document.getElementById('wiPidDuty').textContent = `${w.pid.avg_duty_pct} %`;
+    document.getElementById('wiOnDuty').textContent = `${w.onoff.avg_duty_pct} %`;
+    document.getElementById('wiPidSw').textContent = w.pid.predicted_switches;
+    document.getElementById('wiOnSw').textContent = w.onoff.predicted_switches;
+    document.getElementById('wiWinner').textContent = `${w.recommended} RECOMMENDED ✓`;
+    drawWhatIfCanvas(w);
+  }
+
+  function drawGrid(ctx, w, h, padL, padR, padT, padB, xLabel) {
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, w, h);
+    const pw = w - padL - padR, ph = h - padT - padB;
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.lineWidth = 1;
+    ctx.fillStyle = '#64748b';
+    ctx.font = '11px Segoe UI, sans-serif';
+    for (let v = 0; v <= 100; v += 20) {
+      const y = padT + ph * (1 - v / 100);
+      ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke();
+      ctx.fillText(v + ' cm', 6, y + 4);
+    }
+    ctx.fillText(xLabel, padL + pw / 2 - 35, h - 5);
+  }
+
+  function drawLiveCanvas(hist, sp) {
+    const c = document.getElementById('liveChart');
+    const ctx = c.getContext('2d');
+    const w = c.width, h = c.height, pL = 46, pR = 14, pT = 12, pB = 24;
+    const pw = w - pL - pR, ph = h - pT - pB;
+    drawGrid(ctx, w, h, pL, pR, pT, pB, 'Live Time Samples');
+
+    // Target Setpoint line
+    const spY = pT + ph * (1 - clamp(sp, 0, 100) / 100);
+    ctx.save();
+    ctx.strokeStyle = '#dc2626'; ctx.lineWidth = 1.6; ctx.setLineDash([6, 4]);
+    ctx.beginPath(); ctx.moveTo(pL, spY); ctx.lineTo(w - pR, spY); ctx.stroke();
+    ctx.restore();
+
+    if (!hist || hist.length < 2) {
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '13px Segoe UI, sans-serif';
+      ctx.fillText('Waiting for live Wokwi ESP32 packets to plot hardware trajectory...', pL + 40, pT + ph / 2);
+      return;
+    }
+
+    const plotSeries = (key, color, width) => {
+      ctx.strokeStyle = color; ctx.lineWidth = width;
+      ctx.beginPath();
+      hist.forEach((pt, i) => {
+        const x = pL + (i / (hist.length - 1)) * pw;
+        const y = pT + ph * (1 - clamp(pt[key], 0, 100) / 100);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+    };
+    plotSeries('twin_cm', '#6366f1', 2.2);
+    plotSeries('real_cm', '#0284c7', 2.4);
+  }
+
+  function drawWhatIfCanvas(wObj) {
+    const c = document.getElementById('whatifChart');
+    const ctx = c.getContext('2d');
+    const w = c.width, h = c.height, pL = 46, pR = 14, pT = 12, pB = 24;
+    const pw = w - pL - pR, ph = h - pT - pB;
+    drawGrid(ctx, w, h, pL, pR, pT, pB, 'Predicted Horizon (0 - 120 s)');
+
+    const spY = pT + ph * (1 - clamp(wObj.target_sp_cm, 0, 100) / 100);
+    ctx.save();
+    ctx.strokeStyle = '#dc2626'; ctx.lineWidth = 1.5; ctx.setLineDash([5, 4]);
+    ctx.beginPath(); ctx.moveTo(pL, spY); ctx.lineTo(w - pR, spY); ctx.stroke();
+    ctx.restore();
+
+    const drawTraj = (arr, color) => {
+      if (!arr || arr.length < 2) return;
+      ctx.strokeStyle = color; ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      arr.forEach((pt, i) => {
+        const x = pL + (i / (arr.length - 1)) * pw;
+        const y = pT + ph * (1 - clamp(pt.h_cm, 0, 100) / 100);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+    };
+    drawTraj(wObj.onoff.trajectory, '#ea580c');
+    drawTraj(wObj.pid.trajectory, '#0284c7');
+  }
+
+  async function poll() {
+    try {
+      const r = await fetch('/api/state');
+      const d = await r.json();
+      renderState(d.state);
+      drawLiveCanvas(d.history, d.state.setpoint_cm);
+      renderWhatIf(d.whatif);
+    } catch (e) {}
+  }
+
+  setInterval(poll, 350);
+  poll();
+</script>
+</body>
+</html>

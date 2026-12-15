@@ -1,61 +1,67 @@
 # Water-Tank-Digital-Twin-Simulation
 
-### Project 4: Water Tank Level and Pump Control Digital Twin
+### Project 4: Water Tank Level and Pump Control Digital Twin (Process Control)
 
-Complete **Software-in-the-Loop (SIL) & Hardware-in-the-Loop (HIL)** Digital Twin implementation installed 100% on the **`E:` drive**, with each layer in its own dedicated folder.
+Complete **Explicit Hardware-in-the-Loop (HIL)** Digital Twin linking a **simplified ~95-line ESP32 C++ circuit in Wokwi** directly over **bi-directional MQTT** to a **Python RK4 Mass-Balance Digital Twin** ($A\frac{dh}{dt} = Q_{\text{in}} - k\sqrt{h}$), with **both** a rich **Python Interactive Studio (`http://localhost:8050`)** and a **Node-RED Animated Tank SVG Dashboard (`http://localhost:1880/dashboard/water-tank`)**, plus **Print-Ready Word (`.docx`) and PDF (`.pdf`) Academic Reports**.
 
 ---
 
-## Live System Screenshots & Experimental Results
+## Print-Ready Academic Reports (`docs/`)
 
-### 1. Live Guided Digital Twin Dashboard — Normal PID Operation & 90s "What-If" Validation
-*(Notice the live bottom graph transitioning from On/Off oscillation ripples on the left to smooth flat PID tracking on the right!)*
-![Live Digital Twin Dashboard - PID Mode](docs/screenshots/dashboard_live_pid.png)
+| Deliverable | File Path | Description |
+| :--- | :--- | :--- |
+| **Editable Word Report (`.docx`)** | `docs/Water_Tank_Digital_Twin_Report.docx` | Ready for printing — fill in `[Student Name]`, `[Student ID]`, and `[University]` on the Cover Page and print! |
+| **Print-Ready A4 PDF (`.pdf`)** | `docs/Water_Tank_Digital_Twin_Report.pdf` | Clean white-background A4 PDF (Abstract, Literature Review & Related-Work Comparison Table, Architecture, Wiring Schematic, Math Model, C++ & Python Codes, Demo Results, Conclusion, IEEE References) |
+| **Markdown Report** | `docs/PROJECT_REPORT_AND_DOCS.md` | Full web-viewable academic report |
 
-### 2. Real-Time Leak / Fault Detection via Digital Twin Residual
-*(When an unexpected tank leak is triggered, the Real Tank drops below the Digital Twin's mass-balance prediction and triggers an automatic fault alert.)*
-![Digital Twin Leak Detection](docs/screenshots/dashboard_leak_detected.png)
+---
 
-### 3. Node-RED Visual Flow Architecture & Embedded Aedes MQTT Broker
-![Node-RED Flow Editor](docs/screenshots/nodered_flow_editor.png)
+## Visual Overview & Diagrams
 
-### 4. Automated Benchmark Plots (Twin vs. Real Step Response & PID vs. On/Off)
+### 1. Python Interactive Digital Twin Studio (`http://localhost:8050`)
+*Explicit two-way MQTT link to Wokwi ESP32 (`broker.emqx.io`), live RX/TX packet inspector, live PID gain tuning, 120-second PID vs. On/Off "What-If" Strategy Race, and 1-click CSV export.*
+![Python Digital Twin Studio](docs/screenshots/python_dashboard_studio.png)
+
+### 2. Five-Layer Digital Twin System Architecture & ESP32 Wiring Schematic
+| Five-Layer Bi-Directional Architecture | ESP32 Hardware Wiring Diagram |
+| :---: | :---: |
+| ![Architecture](docs/figures/architecture_diagram_print.png) | ![Wiring](docs/figures/wiring_diagram_print.png) |
+
+### 3. Node-RED Animated SVG Dashboard (`http://localhost:1880/dashboard/water-tank`)
+![Node-RED Dashboard](docs/screenshots/dashboard_live_pid.png)
+
+### 4. Closed-Loop Benchmark Plots (Twin vs. Real Step Response & PID vs. On/Off)
 | Twin vs. Real Step Response | PID vs. On/Off Control & Pump Duty |
 | :---: | :---: |
 | ![Twin vs Real](python-twin/results/1_twin_vs_real_step_response.png) | ![PID vs OnOff](python-twin/results/2_pid_vs_onoff_comparison.png) |
 
 ---
 
-## 1. Where All Code, Flows, Plots & Documentation Are Located
+## Project Folder Structure (Each Tool in Its Own Folder on `E:`)
 
-| Component / Layer | Exact File / Folder Path on `E:` | Purpose |
+| Folder | Key Files | Purpose |
 | :--- | :--- | :--- |
-| **Full Academic Report & Docs** | `docs/PROJECT_REPORT_AND_DOCS.md` | Complete report matching Section 2 requirements (*Introduction, Literature Review, Architecture, Hardware Design, Modelling, Codes, Demo Results, Conclusion, References*) |
-| **ESP32 Firmware (C++ / Arduino)** | `wokwi-simulator/project/sketch/sketch.ino` | Edge firmware: JSN-SR04T ultrasonic filtering, YF-S201 pulse counter, Float Switch 92 cm safety interlock, PID & On/Off pump PWM control, SSD1306 OLED, Wi-Fi + MQTT |
-| **Wokwi Circuit Wiring Diagram** | `wokwi-simulator/project/diagram.json` | Complete Wokwi circuit schematic (ESP32, HC-SR04/JSN-SR04T, Float Switch, Flow Pot, SSD1306 OLED, Pump/Valve/Alarm LEDs) |
-| **Wokwi Simulator Config** | `wokwi-simulator/project/wokwi.toml` | Wokwi CLI & MCP firmware configuration |
-| **Python Digital Twin Engine** | `python-twin/digital_twin_engine.py` | Real-time 5 Hz RK4 solver for $A\frac{dh}{dt} = Q_{\text{in}} - k\sqrt{h}$, Virtual Physical Tank + Edge emulator, What-If 90s predictor, and MQTT bridge |
-| **Automated Demo Benchmarks & Plots** | `python-twin/run_experiments_and_plots.py` | Generates Step-Response (Twin vs. Real), PID vs. On/Off comparison plots, and duty-cycle CSV metrics |
-| **Generated Plots & CSV Results** | `python-twin/results/` | `1_twin_vs_real_step_response.png`, `2_pid_vs_onoff_comparison.png`, `demo_kpi_summary.csv`, `pid_run_log.csv`, `onoff_run_log.csv` |
-| **Node-RED SCADA Flows & Broker** | `node-red/data/flows.json` | Deployed Node-RED flow containing the embedded Aedes MQTT Broker (`1883`), animated SCADA Tank/Pump/Valve Mimic, Water Tank gauges, live charts, and What-If controls |
+| **`wokwi-simulator/`** | `project/sketch/sketch.ino`, `project/diagram.json`, `project/libraries.txt` | **Simplified ~95-line ESP32 C++ firmware** (needs **only 1 library: `PubSubClient`**) + visual wired circuit (`HC-SR04`, Float Switch, Flow Pot, Pump/Valve/Alarm LEDs) |
+| **`python-dashboard/`** | `app.py`, `templates/index.html`, `start-python-dashboard.bat` | **Rich Python Interactive Web Dashboard (`http://localhost:8050`)** with live Wokwi MQTT wire inspector, PID tuner, 120s PID-vs-On/Off What-If Race, and CSV export |
+| **`python-twin/`** | `digital_twin_engine.py`, `run_experiments_and_plots.py` | **Explicit Wokwi-linked RK4 Mass-Balance Digital Twin** ($A\frac{dh}{dt} = Q_{\text{in}} - k\sqrt{h}$) — no fake sensor values inside Python |
+| **`node-red/`** | `data/flows.json`, `start-node-red.bat` | **Standalone Node-RED + Embedded Aedes MQTT Broker (`1883`) + Animated Tank SVG Dashboard** |
+| **`node-red-mcp/`** | `package.json` | Local Node-RED MCP server integration |
+| **`docs/`** | `Water_Tank_Digital_Twin_Report.docx`, `Water_Tank_Digital_Twin_Report.pdf`, `figures/` | Print-ready Word & PDF academic reports and 300-DPI white-background figures |
 
 ---
 
-## 2. How to Run the Full System Anytime (2 Clicks)
+## Quick Start (Explicit Wokwi Hardware <-> Python & Node-RED)
 
-1. **Start Node-RED + Embedded MQTT Broker (`localhost:1880` & `localhost:1883`):**
+1. **Run the Wokwi ESP32 Hardware Circuit:**
+   - Open https://wokwi.com/projects/new/esp32
+   - Paste `wokwi-simulator/project/sketch/sketch.ino` into `sketch.ino`
+   - Paste `wokwi-simulator/project/diagram.json` into `diagram.json`
+   - In **Library Manager**, add **only 1 library: `PubSubClient`**
+   - Click **`▶ Start Simulation`** — drag the Ultrasonic slider, turn the Flow Potentiometer, or flip the Float Switch!
+
+2. **Open the Python Interactive Digital Twin Studio (`http://localhost:8050`):**
+   - Double-click `python-dashboard/start-python-dashboard.bat`
+   - Watch the top-right badge turn **`🟢 WOKWI ESP32 CONNECTED (LIVE MQTT)`** as live JSON packets arrive from Wokwi and Python sends validated Pump PWM commands back to Wokwi's Green Pump LED!
+
+3. **Open the Node-RED Animated Tank Dashboard (`http://localhost:1880/dashboard/water-tank`):**
    - Double-click `node-red/start-node-red.bat`
-   - Open the live SCADA Dashboard in your browser: **`http://localhost:1880/dashboard/water-tank`**
-   - *(Optional)* Open the Node-RED Flow Editor to inspect all visual nodes: **`http://localhost:1880`**
-
-2. **Start the Python Digital Twin & Closed-Loop Plant Engine:**
-   - Double-click `python-twin/start-twin-engine.bat`
-   - Streams 5 Hz real-time closed-loop tank physics and Digital Twin predictions over MQTT to the dashboard.
-
-3. **Re-generate Report Plots & CSV Tables:**
-   ```powershell
-   .\python-twin\.venv\Scripts\python.exe .\python-twin\run_experiments_and_plots.py
-   ```
-
-4. **Test Hardware Circuit in Wokwi (Browser or Wokwi CLI/MCP):**
-   - Copy `wokwi-simulator/project/diagram.json` and `wokwi-simulator/project/sketch/sketch.ino` into https://wokwi.com (or run `wokwi-simulator/bin/wokwi-cli.exe` inside `wokwi-simulator/project`).

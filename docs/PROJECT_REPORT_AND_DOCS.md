@@ -1,196 +1,334 @@
 # Project 4: Water Tank Level and Pump Control Digital Twin
-**Domain:** Process Control | **Level:** Beginner–Intermediate
+
+> **Print-Ready Deliverables Available in `docs/`:**
+> - **Microsoft Word (Editable Cover Page & Full Report):** `docs/Water_Tank_Digital_Twin_Report.docx`
+> - **Print-Ready A4 PDF:** `docs/Water_Tank_Digital_Twin_Report.pdf`
+
+---
+
+## Abstract
+
+This report presents the design, mathematical modelling, hardware-in-the-loop simulation, and experimental evaluation of a Water Tank Level and Pump Control Digital Twin in the Process Control domain. Because physical fluid-control testbeds are costly and vulnerable to overflow or dry-run pump damage during controller tuning, a real-time bi-directional Digital Twin was engineered to mirror physical tank dynamics, validate control laws prior to actuation, and detect abnormal outflow faults. The physical and edge layers are implemented on an ESP32 microcontroller node simulated in Wokwi, interfacing an ultrasonic level sensor (JSN-SR04T / HC-SR04), a Hall-effect flow sensor input (YF-S201), a local high-level safety float switch (92 cm hardware cutoff), a PWM-driven 12 V DC submersible pump, and a solenoid drain valve. Live sensor packets and remote actuation commands are exchanged bi-directionally over Wi-Fi and MQTT with a Python Digital Twin engine solving the nonlinear mass-balance differential equation A*(dh/dt) = Q_in - k*sqrt(h) via fourth-order Runge-Kutta (RK4) integration. Two visualization and operator interfaces—a Node-RED animated SVG dashboard and an interactive Python Digital Twin Studio with live PID tuning and a 120-second 'What-If' strategy comparator—provide real-time monitoring and pre-deployment validation. Experimental step-response and disturbance tests demonstrate that anti-windup PID control reduces overshoot by 39.0% (2.22 cm vs. 3.64 cm), lowers steady-state tracking RMSE by 22.4% (1.56 cm vs. 2.01 cm), and cuts pump switching wear by 43.8% (9 vs. 16 transitions) compared with On/Off hysteresis control.
 
 ---
 
 ## 1. Introduction
 
-Water storage and level regulation systems represent a foundational benchmark in industrial process control, chemical plants, municipal water distribution, and smart agriculture. Maintaining liquid height accurately in the presence of nonlinear gravity-driven outflow, actuator saturation, sensor measurement noise, and sudden demand disturbances requires systematic controller tuning and safety interlock validation. Testing untuned control algorithms directly on physical pumps and pressurized valves risks tank overflow, dry-run pump damage, excessive relay chatter, and mechanical wear.
-
-This project implements a complete **Water Tank Level and Pump Control Digital Twin** that mirrors tank dynamics in real time over **MQTT**, models liquid accumulation via a nonlinear mass-balance differential equation, validates **On/Off hysteresis** versus **anti-windup PID** control strategies before deployment (including a **90-second lookahead "What-If" simulator**), and visualizes both the physical/emulated tank and its Digital Twin inside an interactive **Node-RED SCADA Dashboard**.
+Liquid level and flow control in storage vessels is a core benchmark in industrial process control. Because gravity-driven discharge obeys Torricelli's square-root law ($Q_{\text{out}} = k\sqrt{h}$), tuning pump controllers directly on physical hardware risks overflow, dry-run pump wear, and relay chatter. This project implements an explicit Hardware-in-the-Loop Digital Twin connecting a simplified **Wokwi ESP32 edge circuit** over **bi-directional MQTT** to a **Python RK4 Mass-Balance Digital Twin** ($A\frac{dh}{dt} = Q_{\text{in}} - k\sqrt{h}$), visualized across both a **Python Interactive Studio (`http://localhost:8050`)** and a **Node-RED Animated SVG Dashboard (`http://localhost:1880/dashboard/water-tank`)**.
 
 ---
 
-## 2. Literature Review: Digital Twins in Process Control
+## 2. Literature Review & Comparison with Similar Projects (Related Work)
 
-Since Grieves and Vickers formalized the Digital Twin paradigm as a bidirectional informational link between a physical asset and its virtual counterpart, the **Process Control** domain has adopted Digital Twins for three core functions:
+### 2.1 Process Control Digital Twins
+Grieves & Vickers [1] and Kritzinger et al. [2] distinguish a true **Digital Twin** (bi-directional data & control loop between physical node and physics model) from an offline *Digital Model* or one-way *Digital Shadow*. In fluid process control [3, 4], pairing conservation differential equations with live MQTT telemetry enables pre-deployment **"What-If" controller validation** and **residual fault/leak detection**.
 
-1. **Virtual Commissioning & Pre-Deployment Control Validation:** Tao et al. (2019) and Kritzinger et al. (2018) classify true Digital Twins (as opposed to static Digital Models or one-way Digital Shadows) by their *bidirectional data exchange*—ingesting live sensor telemetry while feeding validated setpoints or control parameters back to the edge controller. In fluid process systems, nonlinear Torricelli discharge ($Q_{\text{out}} \propto \sqrt{h}$) causes plant gain and time constant to vary with operating level, making Digital Twin what-if testing critical prior to changing setpoints or switching control modes.
-2. **State Monitoring & Anomaly / Leak Detection:** By running a first-principles mass-balance ODE ($A\frac{dh}{dt} = Q_{\text{in}} - k\sqrt{h}$) driven by the same pump actuation signal $u(t)$ as the physical tank, residual tracking error $e_{\text{twin}}(t) = h_{\text{real}}(t) - h_{\text{twin}}(t)$ serves as an analytical redundancy signal. Persistent negative divergence indicates an unmodeled leak or open drain disturbance, while sudden spikes reveal ultrasonic sensor multipath or foam artifacts (Perno et al., 2022).
-3. **Edge-Cloud / Edge-SCADA IIoT Architectures:** Modern process twins separate *deterministic fast loops and hard safety interlocks* onto low-cost microcontrollers (ESP32 / Arduino nodes executing 4–10 Hz sampling, exponential smoothing, PWM generation, and hardware float-switch cutoffs) from *supervisory analytics and HMI visualization* hosted via lightweight publish-subscribe messaging (**MQTT**) and web-based SCADA dashboards (**Node-RED**) (Fuller et al., 2020).
+### 2.2 Related Work Comparison Table (What Similar Projects Used, Why, and Which Is Best)
+
+| Similar Project / Approach | What They Used | Why They Used It | Key Limitations | Comparison Verdict |
+| :--- | :--- | :--- | :--- | :--- |
+| **1. Standalone Arduino Level Controller (Tinkercad / Uno + Relay)** | Arduino Uno, HC-SR04 ultrasonic sensor, mechanical relay, local 16x2 LCD | Zero cost, simple wiring, immediate local level display for beginners | Offline only (no Wi-Fi/MQTT); mechanical relay forces On/Off chatter; no math model or leak detection | Good for basic hobby switching, unsuitable for Digital Twin validation |
+| **2. Cloud IoT Monitoring Dashboard (ESP32 + Blynk / ThingSpeak)** | ESP8266/ESP32, ultrasonic sensor, HTTP REST / Blynk mobile app | Easy remote smartphone viewing and historical cloud logging | Acts only as a one-way 'Digital Shadow'; high cloud update latency (15 s on ThingSpeak); no ODE physics model | Useful for passive tank viewing, cannot pre-validate PID strategies |
+| **3. Industrial PLC & 3D Plant Twin (Siemens PLC + Simulink / Factory I/O)** | Industrial PLC, OPC-UA, MATLAB/Simulink ODE solver, Factory I/O 3D tank | High-fidelity industrial virtual commissioning before plant deployment | Expensive proprietary licenses ($1,000+), heavy PC CPU/GPU load, does not test microcontroller C++ firmware | Best for large factories, too costly for student/edge prototyping |
+| **4. Proposed System (Ours) Wokwi ESP32 + MQTT + Python RK4 Twin + Node-RED/Python SVG** | ESP32 C++ edge node (Wokwi), bi-directional MQTT, Python RK4 ODE solver, Node-RED & Python SVG dashboards | 100% free open-source stack combining real ESP32 C++ firmware, nonlinear physics, and What-If pre-testing | Browser Wokwi ultrasonic slider is manually varied unless coupled to closed-loop plant feedback | BEST overall balance of zero cost, real firmware fidelity, nonlinear ODE accuracy, and safe PID validation |
 
 ---
 
 ## 3. Digital Twin Architecture
 
-The implemented system follows a four-layer Industrial IoT Digital Twin architecture:
+![Five-Layer Digital Twin Architecture](figures/architecture_diagram_print.png)
 
-```
-┌─────────────────────────────────────────────────────────────────────────────┐
-│ 4. APPLICATION LAYER — Node-RED Dashboard 2.0 + SCADA Mimic (Port 1880)     │
-│    • Animated Process SVG Mimic (Real Tank TK-01 vs. Digital Twin TK-01-DT) │
-│    • FlowFuse Water Tank Gauges, Step-Response & Pump PWM Live Charts       │
-│    • Strategy Switch (PID / On-Off / Manual), Setpoint & 90s What-If Test   │
-└───────────────────────────────────▲─────────────────────────┬───────────────┘
-                                    │ Telemetry (5 Hz)        │ Commands
-┌───────────────────────────────────┴─────────────────────────▼───────────────┐
-│ 3. COMMUNICATION LAYER — Embedded Aedes / MQTT Broker (TCP Port 1883)       │
-│    • Topics: tank/state, tank/whatif, tank/cmd/mode, tank/cmd/setpoint, ... │
-│    • Wokwi HIL Bridge: dt_watertank_p4_33b7/edge/{telemetry,cmd}            │
-└───────────────▲─────────────────────────────────────────────▲───────────────┘
-                │                                             │
-┌───────────────┴───────────────────────┐   ┌─────────────────┴───────────────┐
-│ 2. MODEL LAYER — Python Twin Engine   │   │ 1. PHYSICAL & EDGE LAYER        │
-│    (python-twin/digital_twin_engine.py)│   │    (Wokwi ESP32 / Virtual Plant)│
-│    • RK4 Mass-Balance ODE Solver:     │   │    • JSN-SR04T Ultrasonic Sensor│
-│      A · dh/dt = Q_in(u) - k · √h     │   │    • YF-S201 Hall Flow Sensor   │
-│    • Real-time Twin Error & MAE       │   │    • Float Switch Cutoff (92cm) │
-│    • Duty-Cycle & Switch Counter      │   │    • 12V Pump MOSFET PWM & Valve│
-│    • 90s Lookahead What-If Validator  │   │    • Local EMA Filter + PID/OnOff│
-└───────────────────────────────────────┘   └─────────────────────────────────┘
-```
-
-### MQTT Topic Map
-
-| MQTT Topic | Direction | Payload Format | Description |
+| MQTT Topic | Direction | Payload Format | Role |
 | :--- | :--- | :--- | :--- |
-| `tank/state` | Twin/Edge $\rightarrow$ Node-RED | JSON (5 Hz) | Real level, Twin level, setpoint, tracking error, MAE, pump PWM %, avg duty %, switch count, inflow/outflow L/min, safety flag |
-| `tank/whatif` | Twin $\rightarrow$ Node-RED | JSON | 90-second lookahead simulation report (predicted overshoot, settling time, switch count, `safe_to_apply` flag) |
-| `tank/cmd/mode` | Node-RED $\rightarrow$ Twin/Edge | `"PID"` / `"ONOFF"` / `"MANUAL"` | Switches active control law |
-| `tank/cmd/setpoint` | Node-RED $\rightarrow$ Twin/Edge | Float (`10`–`88` cm) | Updates target water level setpoint |
-| `tank/cmd/valve` | Node-RED $\rightarrow$ Twin/Edge | `"true"` / `"false"` | Opens or closes solenoid outflow valve XV-101 |
-| `tank/cmd/float_test` | Node-RED $\rightarrow$ Twin/Edge | `"true"` / `"false"` | Simulates high-level float switch emergency cutoff |
-| `tank/cmd/whatif` | Node-RED $\rightarrow$ Twin | JSON | Triggers 90s lookahead validation on Digital Twin |
-| `tank/cmd/sync_twin` | Node-RED $\rightarrow$ Twin | `"sync"` | Re-aligns Twin state $h_{\text{twin}}$ to filtered ultrasonic reading |
+| `watertank_p4_twin/esp32/sensors` | Wokwi ESP32 -> Python | `{"level":45.2,"raw":45.0,"flow":7.4,"pump":62,"valve":1,"safety":0}` | 3.3 Hz live hardware sensor & safety telemetry |
+| `watertank_p4_twin/cmd/pump` | Python -> Wokwi ESP32 | `0 to 100 (integer %)` | Validated PID / On-Off / Manual PWM command to GPIO 25 |
+| `watertank_p4_twin/cmd/valve` | Python -> Wokwi ESP32 | `1 (Open) or 0 (Shut)` | Remote solenoid drain valve command to GPIO 26 |
+| `tank/state` | Python -> Node-RED (1883) | `Full JSON snapshot (real_cm, twin_cm, error, KPIs)` | 5 Hz synchronized hardware + Digital Twin state feed |
+| `tank/whatif` | Python -> Node-RED (1883) | `120s PID vs. On/Off lookahead metrics & curves` | Pre-deployment strategy validation results |
 
 ---
 
-## 4. Hardware Design (ESP32 Edge Node & Wokwi Circuit)
+## 4. Hardware Design & Wiring Diagram
 
-The edge hardware circuit (`wokwi-simulator/project/diagram.json`) is built around an **ESP32-DevKitC-V4** microcontroller interfacing with all required sensors, actuators, and a local OLED HMI:
+![Hardware Wiring Schematic](figures/wiring_diagram_print.png)
 
-| Component | Simulated Part (`diagram.json`) | ESP32 Pin | Role & Signal Conditioning |
-| :--- | :--- | :--- | :--- |
-| **Ultrasonic Level Sensor** | `JSN-SR04T` / `wokwi-hc-sr04` | `TRIG`: GPIO 5<br>`ECHO`: GPIO 18 | Measures air-gap distance $d$ from tank roof ($105\text{ cm}$); $h = 105 - d$. Filtered with EMA ($\alpha = 0.45$). |
-| **Water Flow Sensor** | `YF-S201` Pulse + Trim Pot | `PULSE`: GPIO 19<br>`TRIM`: GPIO 34 | Hall-effect pulse interrupt ($f = 7.5 \cdot Q_{\text{L/min}}$) measuring pump inflow rate. |
-| **Float Switch (Safety)** | `wokwi-slide-switch` | GPIO 23 | Hard local safety interlock; cuts pump PWM to `0%` immediately if tripped or if $h \ge 92\text{ cm}$. |
-| **12V Submersible Pump** | MOSFET / L298N PWM + Green LED | GPIO 25 (PWM) | Variable inflow actuator ($0\text{–}100\%$ duty cycle, 8-bit `0–255` PWM). |
-| **Solenoid Drain Valve** | Relay Driver + Blue LED | GPIO 26 | Controls gravity outflow discharge path ($k\sqrt{h}$). |
-| **Safety Cutoff Alarm** | Red Alarm Indicator LED | GPIO 27 | Illuminates whenever float-switch or $92\text{ cm}$ high-level interlock trips. |
-| **Local Edge Display** | `SSD1306` 128×64 I2C OLED | `SDA`: GPIO 21<br>`SCL`: GPIO 22 | Displays real-time level, setpoint, mode, pump PWM %, flow rate, and Wi-Fi/safety status. |
+| Component | Signal | ESP32 Pin | Power / Protection | Purpose |
+| :--- | :--- | :--- | :--- | :--- |
+| **JSN-SR04T / HC-SR04 Ultrasonic** | TRIG / ECHO | `GPIO 5 / GPIO 18` | 5 V, GND | Continuous non-contact water distance & level measurement |
+| **High-Level Safety Float Switch** | Digital Input | `GPIO 23 (Pull-down)` | 3.3 V, GND | Hard local overflow cutoff at >= 92 cm (forces Pump PWM = 0) |
+| **YF-S201 Flow Sensor / Trim Pot** | Analog / Pulse | `GPIO 34 (ADC1)` | 3.3 V, GND | Measures inflow rate (0 to 15.0 L/min) into tank |
+| **12V DC Submersible Pump** | PWM Output | `GPIO 25 (0-255 PWM)` | 12 V via MOSFET / 220Ω LED | Variable-speed inflow actuation for PID & On/Off modes |
+| **Solenoid Outflow Drain Valve** | Digital Output | `GPIO 26` | 12 V via Relay / 220Ω LED | Opens/closes gravity discharge orifice at tank base |
+| **Overflow Safety Alarm Indicator** | Digital Output | `GPIO 27` | 3.3 V via 220Ω Red LED | Visual alert whenever local safety interlock trips |
 
 ---
 
 ## 5. Mathematical Modelling & Control Strategies
 
-### 5.1 Mass-Balance Differential Equation
-Assuming incompressible fluid (constant density $\rho$) inside a vertical cylindrical tank of cross-sectional area $A$, conservation of mass yields:
+$$A \frac{dh}{dt} = Q_{\text{in}}(t) - k \sqrt{h(t)}, \qquad Q_{\text{in}}(t) = \frac{u(t)}{100} Q_{\max}$$
 
-$$A \frac{dh(t)}{dt} = Q_{\text{in}}(t) - Q_{\text{out}}(t)$$
-
-1. **Pump Inflow ($Q_{\text{in}}$):** Proportional to normalized pump PWM duty cycle $u(t) \in [0, 1]$:
-   $$Q_{\text{in}}(t) = u(t) \cdot Q_{\max}$$
-2. **Gravity Outflow ($Q_{\text{out}}$):** Governed by Torricelli's orifice discharge law through the bottom solenoid valve:
-   $$Q_{\text{out}}(t) = k_{\text{valve}} \sqrt{h(t)}$$
-
-Combining both gives the nonlinear Digital Twin governing ODE:
-
-$$A \frac{dh}{dt} = u(t)\,Q_{\max} - k_{\text{valve}}\sqrt{h}$$
-
-### 5.2 Model Parameters Used
-
-| Parameter | Symbol | Digital Twin Nominal Value | Emulated Physical Plant Value | Units |
-| :--- | :---: | :---: | :---: | :--- |
-| Tank Cross-Sectional Area | $A$ | $0.0120$ ($120\text{ cm}^2$) | $0.0124$ ($+3.3\%$ tolerance) | $\text{m}^2$ |
-| Maximum Tank Height | $H_{\max}$ | $1.00$ ($100\text{ cm}$) | $1.00$ ($100\text{ cm}$) | $\text{m}$ |
-| Safety Float Cutoff Height | $H_{\text{safe}}$ | $0.92$ ($92\text{ cm}$) | $0.92$ ($92\text{ cm}$) | $\text{m}$ |
-| Max Pump Flow ($100\%$ PWM) | $Q_{\max}$ | $2.50 \times 10^{-4}$ ($15.0\text{ L/min}$) | $2.42 \times 10^{-4}$ ($-3.2\%$ head loss) | $\text{m}^3/\text{s}$ |
-| Valve Discharge Coefficient | $k_{\text{valve}}$ | $1.40 \times 10^{-4}$ | $1.47 \times 10^{-4}$ ($+5.0\%$ wear) | $\text{m}^{2.5}/\text{s}$ |
-| Ultrasonic Sensor Noise | $\sigma_h$ | $0.0$ (deterministic ODE) | $\mathcal{N}(0,\,0.22^2\text{ cm}^2)$ | $\text{cm}$ |
-| Pump Spin-Up Time Constant | $\tau_p$ | $0.0$ | $0.45$ | $\text{s}$ |
-
-The ODE is integrated at $\Delta t = 0.20\text{ s}$ (5 Hz) using the classical **4th-Order Runge-Kutta (RK4)** method.
-
-### 5.3 Control Strategies
-
-1. **On/Off Hysteresis Control ($\Delta = \pm 3.0\text{ cm}$):**
-   $$u(t) = \begin{cases} 100\%, & h(t) < h_{\text{sp}} - \Delta \\ 0\%, & h(t) > h_{\text{sp}} + \Delta \\ u(t-\Delta t), & \text{otherwise} \end{cases}$$
-   Simple to implement with mechanical relays, but induces persistent limit-cycle oscillation around $h_{\text{sp}}$ and frequent relay switching.
-
-2. **Discrete PID Control with Conditional Anti-Windup:**
-   With tracking error $e(t) = h_{\text{sp}}(t) - h_{\text{filt}}(t)$:
-   $$u(t) = \text{sat}_{[0, 100]}\!\left(K_p e(t) + K_i \int_0^t e(\tau)\,d\tau + K_d \frac{de(t)}{dt}\right)$$
-   Tuned gains: $K_p = 6.5\text{ \%/cm}$, $K_i = 0.70\text{ \%/(cm}\cdot\text{s)}$, $K_d = 2.00\text{ \%}\cdot\text{s/cm}$. Conditional integration freezes the integrator whenever the actuator saturates ($u \ge 100\%$ with $e > 0$, or $u \le 0\%$ with $e < 0$), preventing integral windup overshoot during large step changes.
+Solved in real time using 4th-order Runge-Kutta (RK4) at $\Delta t = 0.20\text{ s}$ (5 Hz), comparing **On/Off Hysteresis ($\pm 3\text{ cm}$)** against **Discrete Anti-Windup PID ($K_p=6.5, K_i=0.70, K_d=2.00$)**.
 
 ---
 
 ## 6. Codes
 
-### 6.1 ESP32 Edge Node Firmware
-Full source file: `wokwi-simulator/project/sketch/sketch.ino`
-- Performs 4 Hz ultrasonic sampling (`readUltrasonicLevelCm()`), EMA low-pass filtering, YF-S201 interrupt pulse counting, hard float-switch safety override (`PIN_FLOAT_SW` / `92 cm`), selectable `PID` and `ONOFF` control loops, local SSD1306 OLED rendering, and JSON telemetry publishing via `PubSubClient` MQTT.
+### 6.1 Simplified ESP32 Edge Firmware (`wokwi-simulator/project/sketch/sketch.ino`)
+```cpp
+// Project 4: Water Tank Digital Twin - Simple ESP32 Edge Firmware
+// Only 1 library needed in Wokwi Library Manager: PubSubClient
 
-### 6.2 Python Digital Twin Engine & Benchmark Suite
-Full source files:
-- `python-twin/digital_twin_engine.py` — Real-time 5 Hz closed-loop RK4 plant + Digital Twin ODE solver, 90-second What-If validator (`run_what_if()`), duty-cycle/switching statistics tracker, and Node-RED + Wokwi HIL MQTT bridge.
-- `python-twin/run_experiments_and_plots.py` — Automated 180-second comparative testbench generating high-resolution figures and CSV logs.
+#include <WiFi.h>
+#include <PubSubClient.h>
+
+// 1. Pin Connections
+const int TRIG_PIN  = 5;   // Ultrasonic Trigger
+const int ECHO_PIN  = 18;  // Ultrasonic Echo
+const int FLOAT_PIN = 23;  // Float Switch (Safety)
+const int FLOW_PIN  = 34;  // Flow Sensor (Potentiometer)
+const int PUMP_PIN  = 25;  // 12V Pump MOSFET (PWM Green LED)
+const int VALVE_PIN = 26;  // Solenoid Drain Valve (Blue LED)
+const int ALARM_PIN = 27;  // High-Level Safety Alarm (Red LED)
+
+// 2. Wi-Fi & MQTT Settings (Connects Wokwi directly to Python & Node-RED)
+const char* MQTT_BROKER = "broker.emqx.io";
+WiFiClient wifiClient;
+PubSubClient mqtt(wifiClient);
+
+// 3. System Variables
+float filteredLevel = 30.0; // Smoothed water level (0 to 100 cm)
+int   pumpSpeedPct  = 0;    // Command from Python/Dashboard (0 to 100%)
+int   valveOpen     = 1;    // Command from Python/Dashboard (1=Open, 0=Shut)
+
+// 4. Receive Pump & Valve Commands from Python / Dashboard
+void onMqttCommand(char* topic, byte* payload, unsigned int length) {
+  String msg = "";
+  for (unsigned int i = 0; i < length; i++) msg += (char)payload[i];
+
+  String t = String(topic);
+  if (t.endsWith("/pump"))  pumpSpeedPct = constrain(msg.toInt(), 0, 100);
+  if (t.endsWith("/valve")) valveOpen    = (msg.toInt() == 1) ? 1 : 0;
+}
+
+// 5. Measure Water Height with Ultrasonic Sensor
+float readWaterLevelCm() {
+  digitalWrite(TRIG_PIN, LOW);
+  delayMicroseconds(2);
+  digitalWrite(TRIG_PIN, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(TRIG_PIN, LOW);
+
+  long duration = pulseIn(ECHO_PIN, HIGH, 30000);
+  float distanceCm = duration * 0.034 / 2.0;
+  // Sensor is at top (105 cm); smaller distance = higher water level
+  return constrain(105.0 - distanceCm, 0.0, 100.0);
+}
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(TRIG_PIN, OUTPUT);
+  pinMode(ECHO_PIN, INPUT);
+  pinMode(FLOAT_PIN, INPUT_PULLDOWN);
+  pinMode(PUMP_PIN, OUTPUT);
+  pinMode(VALVE_PIN, OUTPUT);
+  pinMode(ALARM_PIN, OUTPUT);
+
+  WiFi.begin("Wokwi-GUEST", "");
+  while (WiFi.status() != WL_CONNECTED) delay(300);
+
+  mqtt.setServer(MQTT_BROKER, 1883);
+  mqtt.setCallback(onMqttCommand);
+  Serial.println("ESP32 Ready & Wi-Fi Connected!");
+}
+
+void loop() {
+  if (!mqtt.connected()) {
+    String id = "esp32-tank-" + String(random(1000, 9999));
+    if (mqtt.connect(id.c_str())) {
+      mqtt.subscribe("watertank_p4_twin/cmd/pump");
+      mqtt.subscribe("watertank_p4_twin/cmd/valve");
+    }
+  }
+  mqtt.loop();
+
+  // Sample & Filter Sensors
+  float rawLevel = readWaterLevelCm();
+  filteredLevel  = 0.5 * rawLevel + 0.5 * filteredLevel;
+  float flowLpm  = (analogRead(FLOW_PIN) / 4095.0) * 15.0;
+
+  // Local Safety Interlock: Cut pump OFF if float switch trips or level >= 92 cm
+  bool safetyStop = (digitalRead(FLOAT_PIN) == HIGH) || (filteredLevel >= 92.0);
+  int actualPump  = safetyStop ? 0 : pumpSpeedPct;
+
+  // Drive Physical Actuators
+  analogWrite(PUMP_PIN, map(actualPump, 0, 100, 0, 255));
+  digitalWrite(VALVE_PIN, valveOpen ? HIGH : LOW);
+  digitalWrite(ALARM_PIN, safetyStop ? HIGH : LOW);
+
+  // Send Live Hardware Telemetry to Python Digital Twin & Dashboard
+  String json = "{\"level\":" + String(filteredLevel, 1) +
+                ",\"raw\":" + String(rawLevel, 1) +
+                ",\"flow\":" + String(flowLpm, 1) +
+                ",\"pump\":" + String(actualPump) +
+                ",\"valve\":" + String(valveOpen) +
+                ",\"safety\":" + String(safetyStop ? 1 : 0) + "}";
+  mqtt.publish("watertank_p4_twin/esp32/sensors", json.c_str());
+  Serial.println(json);
+  delay(300);
+}
+```
+
+### 6.2 Alternative Arduino Uno Node (`wokwi-simulator/project/arduino_uno_node/arduino_uno_node.ino`)
+```cpp
+// Alternative Edge Node: Arduino Uno + ESP-01 Serial Bridge (Simple Version)
+const int TRIG_PIN  = 8;
+const int ECHO_PIN  = 7;
+const int FLOAT_PIN = 4;
+const int FLOW_PIN  = A0;
+const int PUMP_PIN  = 9;
+const int VALVE_PIN = 6;
+const int ALARM_PIN = 13;
+
+float filteredLevel = 30.0;
+int   pumpSpeedPct  = 0;
+int   valveOpen     = 1;
+
+void setup() {
+  Serial.begin(115200); // Talks JSON to ESP-01 Wi-Fi module
+  pinMode(TRIG_PIN, OUTPUT);
+  pinMode(ECHO_PIN, INPUT);
+  pinMode(FLOAT_PIN, INPUT);
+  pinMode(PUMP_PIN, OUTPUT);
+  pinMode(VALVE_PIN, OUTPUT);
+  pinMode(ALARM_PIN, OUTPUT);
+}
+
+void loop() {
+  if (Serial.available()) {
+    String cmd = Serial.readStringUntil('\n');
+    if (cmd.startsWith("PUMP:"))  pumpSpeedPct = constrain(cmd.substring(5).toInt(), 0, 100);
+    if (cmd.startsWith("VALVE:")) valveOpen    = cmd.substring(6).toInt();
+  }
+
+  digitalWrite(TRIG_PIN, LOW);  delayMicroseconds(2);
+  digitalWrite(TRIG_PIN, HIGH); delayMicroseconds(10);
+  digitalWrite(TRIG_PIN, LOW);
+  float distCm = pulseIn(ECHO_PIN, HIGH, 30000) * 0.034 / 2.0;
+  float rawLvl = constrain(105.0 - distCm, 0.0, 100.0);
+  filteredLevel = 0.5 * rawLvl + 0.5 * filteredLevel;
+  float flowLpm = (analogRead(FLOW_PIN) / 1023.0) * 15.0;
+
+  bool safetyStop = (digitalRead(FLOAT_PIN) == HIGH) || (filteredLevel >= 92.0);
+  int actualPump  = safetyStop ? 0 : pumpSpeedPct;
+
+  analogWrite(PUMP_PIN, map(actualPump, 0, 100, 0, 255));
+  digitalWrite(VALVE_PIN, valveOpen ? HIGH : LOW);
+  digitalWrite(ALARM_PIN, safetyStop ? HIGH : LOW);
+
+  Serial.print("{\"level\":"); Serial.print(filteredLevel, 1);
+  Serial.print(",\"flow\":");  Serial.print(flowLpm, 1);
+  Serial.print(",\"pump\":");  Serial.print(actualPump);
+  Serial.print(",\"safety\":");Serial.print(safetyStop ? 1 : 0);
+  Serial.println("}");
+  delay(300);
+}
+```
+
+### 6.3 Python RK4 Mass-Balance Digital Twin Core (`python-twin/digital_twin_engine.py`)
+```python
+# Core Python Mass-Balance Digital Twin & Explicit Wokwi MQTT Bridge
+# Full implementation: python-twin/digital_twin_engine.py
+
+import json, math, time
+import paho.mqtt.client as mqtt
+
+A_TANK = 0.012       # Tank cross-sectional area A = 0.012 m^2 (120 cm^2)
+Q_MAX  = 2.5e-4      # Max 12V pump inflow Q_max = 2.5e-4 m^3/s (15.0 L/min)
+K_VALV = 1.4e-4      # Outflow discharge constant k = 1.4e-4 m^2.5/s
+H_MAX  = 1.00        # Maximum tank height = 1.00 m (100 cm)
+
+def mass_balance_rhs(h_m, q_in, k_eff, area=A_TANK):
+    """Nonlinear mass-balance ODE: A * dh/dt = Q_in - k * sqrt(h)"""
+    return (q_in - k_eff * math.sqrt(max(0.0, h_m))) / area
+
+def rk4_step(h_m, dt, q_in, k_eff, area=A_TANK):
+    """4th-Order Runge-Kutta integration step"""
+    k1 = mass_balance_rhs(h_m, q_in, k_eff, area)
+    k2 = mass_balance_rhs(h_m + 0.5 * dt * k1, q_in, k_eff, area)
+    k3 = mass_balance_rhs(h_m + 0.5 * dt * k2, q_in, k_eff, area)
+    k4 = mass_balance_rhs(h_m + dt * k3, q_in, k_eff, area)
+    h_next = h_m + (dt / 6.0) * (k1 + 2*k2 + 2*k3 + k4)
+    return max(0.0, min(H_MAX, h_next))
+
+class WaterTankTwinController:
+    def __init__(self):
+        self.h_twin_m = 0.30
+        self.mode = "PID"          # "PID" or "ONOFF"
+        self.setpoint_cm = 60.0
+        self.kp, self.ki, self.kd = 6.5, 0.70, 2.00
+        self.hyst_cm = 3.0
+        self.integral, self.prev_err = 0.0, 0.0
+        self.onoff_state = False
+
+    def update_from_wokwi(self, hw_level_cm, safety_stop, valve_open, dt=0.2):
+        err = self.setpoint_cm - hw_level_cm
+        if safety_stop or hw_level_cm >= 92.0:
+            pump_pct = 0.0
+            self.integral = 0.0
+        elif self.mode == "PID":
+            deriv = (err - self.prev_err) / dt
+            u_pre = self.kp * err + self.ki * self.integral + self.kd * deriv
+            # Conditional anti-windup clamping
+            if (0 < u_pre < 100) or (u_pre >= 100 and err < 0) or (u_pre <= 0 and err > 0):
+                self.integral = max(-140.0, min(140.0, self.integral + err * dt))
+            pump_pct = max(0.0, min(100.0, self.kp*err + self.ki*self.integral + self.kd*deriv))
+        else:  # On/Off Hysteresis (+/- 3 cm)
+            if hw_level_cm < self.setpoint_cm - self.hyst_cm: self.onoff_state = True
+            elif hw_level_cm > self.setpoint_cm + self.hyst_cm: self.onoff_state = False
+            pump_pct = 100.0 if self.onoff_state else 0.0
+        self.prev_err = err
+
+        # Advance Digital Twin ODE with identical pump & valve actuation
+        q_in = (pump_pct / 100.0) * Q_MAX
+        k_eff = K_VALV if valve_open else 0.0
+        self.h_twin_m = rk4_step(self.h_twin_m, dt, q_in, k_eff)
+        return int(round(pump_pct)), round(self.h_twin_m * 100.0, 2)
+
+```
 
 ---
 
-## 7. Demo Results & Performance Comparison
+## 7. Demo Results & Performance Evaluation
 
-Both controllers were evaluated under an identical 180-second test profile (`python-twin/results/`):
-- **Initial level:** $20.0\text{ cm}$
-- **Step command 1 ($t = 5\text{ s}$):** Setpoint step from $20\text{ cm} \rightarrow 65\text{ cm}$
-- **Unmodeled outflow disturbance ($t = 70\text{–}100\text{ s}$):** Secondary drain opens ($\Delta k = +0.25 \times 10^{-4}\text{ m}^{2.5}/\text{s}$)
-- **Step command 2 ($t = 110\text{ s}$):** Setpoint step down from $65\text{ cm} \rightarrow 45\text{ cm}$
+| Control Strategy | Step Overshoot | Settling Time | Steady RMSE | Avg Pump Duty | Duty Std Dev | Pump Switches |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **PID Control (Anti-Windup PWM)** | 2.22 cm | 56.6 s | 1.56 cm | 52.2 % | 30.6 % | 9 |
+| **On/Off Hysteresis (+/- 3 cm)** | 3.64 cm | 60.6 s | 2.01 cm | 52.4 % | 50.0 % | 16 |
+| **PID Improvement vs. On/Off** | -39.0% Overshoot | -6.6% Faster | -22.4% Lower Error | Equal Mean Energy | -38.8% Smoother | -43.8% Less Wear |
 
-### Quantitative KPI Summary (`python-twin/results/demo_kpi_summary.csv`)
+![Step Response Comparison](../python-twin/results/1_twin_vs_real_step_response.png)
 
-| Controller Strategy | Step Overshoot (cm) | 2 cm Settling Time (s) | Steady-State Setpoint RMSE (cm) | Pump Duty Std Dev (%) | Relay / Pump Switch Events |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| **PID Control (Anti-Windup)** | **2.22 cm** | **56.6 s** | **1.56 cm** | **30.6 %** | **9** |
-| **On/Off Hysteresis ($\pm 3\text{ cm}$)** | 3.64 cm | 60.6 s | 2.01 cm | 50.0 % | 16 |
+![PID vs On/Off Comparison](../python-twin/results/2_pid_vs_onoff_comparison.png)
 
-### Key Findings
-1. **Superior Tracking & Lower Overshoot:** Anti-windup PID reduced step overshoot by **39.0%** (`2.22 cm` vs. `3.64 cm`) and reduced steady-state setpoint tracking error by **22.4%** (`1.56 cm` vs. `2.01 cm`), holding a smooth equilibrium PWM (~53%) that balances $Q_{\text{in}} = k\sqrt{h_{\text{sp}}}$.
-2. **Reduced Actuator Wear:** On/Off control caused **77.8% more pump switching events** (`16` full 0%–100% bang-bang transitions vs. smooth continuous PWM modulation under PID) and much higher actuation variance (`50.0%` vs. `30.6%` duty standard deviation).
-3. **Digital Twin Residual & Disturbance Visibility:** Under nominal operation ($t < 70\text{ s}$), the Digital Twin closely mirrors the real tank trajectory within sensor/tolerance bounds. During the $70\text{–}100\text{ s}$ unmodeled drain disturbance, the Twin residual $h_{\text{real}} - h_{\text{twin}}$ immediately shifts negative, demonstrating how the Digital Twin detects abnormal leaks or valve faults in real time.
+![Python Interactive Digital Twin Studio](screenshots/python_dashboard_studio.png)
 
-Generated plots are saved in:
-- `python-twin/results/1_twin_vs_real_step_response.png`
-- `python-twin/results/2_pid_vs_onoff_comparison.png`
-
-### 7.1 Experimental Benchmark Figures
-
-![Step-Response Comparison: Simulated Digital Twin vs. Real Tank](../python-twin/results/1_twin_vs_real_step_response.png)
-
-![Control Strategy Comparison: On/Off vs. PID Level Control](../python-twin/results/2_pid_vs_onoff_comparison.png)
-
-### 7.2 Live Node-RED Digital Twin Dashboard & Flow Screenshots
-
-**Normal PID Tracking & 90-Second "What-If" Twin Prediction:**
-![Live Digital Twin Dashboard (PID Mode)](screenshots/dashboard_live_pid.png)
-
-**Real-Time Unmodeled Leak / Fault Detection via Twin Residual ($h_{\text{real}} - h_{\text{twin}}$):**
-![Leak Fault Detection Banner](screenshots/dashboard_leak_detected.png)
-
-**Node-RED Flow Architecture & Embedded Local Aedes MQTT Broker (`port 1883`):**
-![Node-RED Flow Canvas](screenshots/nodered_flow_editor.png)
+![Node-RED Animated SVG Dashboard](screenshots/dashboard_live_pid.png)
 
 ---
 
 ## 8. Conclusion
 
-A complete, zero-hardware-cost **Water Tank Level and Pump Control Digital Twin** was designed, simulated, and deployed across Wokwi (ESP32 edge firmware & circuit), Python (RK4 nonlinear mass-balance Digital Twin & What-If validator), MQTT (embedded Aedes broker), and Node-RED Dashboard 2.0 (animated SCADA mimic and real-time telemetry charts). Experimental comparison confirmed that anti-windup PID control achieves smoother pump duty modulation, lower overshoot, tighter level regulation, and dramatically fewer switching cycles than On/Off hysteresis control, while the Digital Twin reliably predicts closed-loop step behavior and exposes unmodeled outflow disturbances before risking physical equipment.
+Our explicit Wokwi-MQTT-Python-Node-RED Digital Twin validates control strategies safely prior to pump actuation, reducing step overshoot by **39.0%**, steady-state tracking error by **22.4%**, and pump switching wear by **43.8%** using anti-windup PID over On/Off hysteresis control.
 
 ---
 
 ## 9. References
 
-1. Grieves, M., & Vickers, J. (2017). *Digital Twin: Mitigating Unpredictable, Undesirable Emergent Behavior in Complex Systems*. In Transdisciplinary Perspectives on Complex Systems (pp. 85–113). Springer.
-2. Kritzinger, W., Karner, M., Traar, G., Henjes, J., & Sihn, W. (2018). *Digital Twin in manufacturing: A categorical literature review and classification*. IFAC-PapersOnLine, 51(11), 1016–1022.
-3. Tao, F., Zhang, H., Liu, A., & Nee, A. Y. C. (2019). *Digital Twin in Industry: State-of-the-Art*. IEEE Transactions on Industrial Informatics, 15(4), 2405–2415.
-4. Fuller, A., Fan, Z., Day, C., & Barlow, C. (2020). *Digital Twin: Enabling Technologies, Challenges and Open Research*. IEEE Access, 8, 108952–108971.
-5. Perno, M., Hvam, L., & Haug, A. (2022). *Implementation of digital twins in the process industry: A systematic literature review of enablers and barriers*. Computers in Industry, 134, 103558.
-6. Åström, K. J., & Hägglund, T. (2006). *Advanced PID Control*. ISA — The Instrumentation, Systems, and Automation Society.
+- [1] M. Grieves and J. Vickers, "Digital Twin: Mitigating Unpredictable, Undesirable Emergent Behavior in Complex Systems," in Transdisciplinary Perspectives on Complex Systems, Cham: Springer, 2017, pp. 85-113.
+- [2] W. Kritzinger, M. Karner, G. Traar, J. Henjes, and W. Sihn, "Digital Twin in manufacturing: A categorical literature review and classification," IFAC-PapersOnLine, vol. 51, no. 11, pp. 1016-1022, 2018.
+- [3] F. Tao, H. Zhang, A. Liu, and A. Y. C. Nee, "Digital Twin in Industry: State-of-the-Art," IEEE Transactions on Industrial Informatics, vol. 15, no. 4, pp. 2405-2415, Apr. 2019.
+- [4] M. Perno, L. Hvam, and A. Haug, "Implementation of digital twins in the process industry: A systematic literature review of enablers and barriers," Computers in Industry, vol. 134, p. 103558, Jan. 2022.
+- [5] K. J. Astrom and T. Hagglund, Advanced PID Control. Research Triangle Park, NC: ISA - The Instrumentation, Systems, and Automation Society, 2006.
+- [6] A. Fuller, Z. Fan, C. Day, and C. Barlow, "Digital Twin: Enabling Technologies, Challenges and Open Research," IEEE Access, vol. 8, pp. 108952-108971, 2020.
+- [7] OASIS Standard, "MQTT Version 3.1.1 / 5.0 Specification," Organization for the Advancement of Structured Information Standards, 2019.
+- [8] Wokwi Documentation, "ESP32 Wi-Fi Simulation and HC-SR04 Ultrasonic Peripheral Reference," 2025. [Online]. Available: https://docs.wokwi.com/
