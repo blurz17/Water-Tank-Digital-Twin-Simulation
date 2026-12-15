@@ -295,7 +295,7 @@ def build_docx(sketch_code: str, uno_code: str) -> str:
         doc.add_paragraph("")
     p_uni = doc.add_paragraph()
     p_uni.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    ru = p_uni.add_run("[UNIVERSITY / FACULTY OF ENGINEERING]\n[DEPARTMENT OF PROCESS CONTROL / COMPUTER ENGINEERING]")
+    ru = p_uni.add_run("FACULTY OF COMPUTERS AND INFORMATION\nDEPARTMENT OF COMPUTER SCIENCE")
     ru.bold = True
     ru.font.size = Pt(12)
     ru.font.color.rgb = RGBColor(51, 65, 85)
@@ -661,7 +661,7 @@ def build_pdf_via_edge(sketch_code: str, uno_code: str) -> str:
 <body>
 
   <div class="cover">
-    <div class="uni">[UNIVERSITY / FACULTY OF ENGINEERING]<br/>[DEPARTMENT OF PROCESS CONTROL / COMPUTER ENGINEERING]</div>
+    <div class="uni">FACULTY OF COMPUTERS AND INFORMATION<br/>DEPARTMENT OF COMPUTER SCIENCE</div>
     <h1>PROJECT 4:<br/>WATER TANK LEVEL AND PUMP CONTROL<br/>DIGITAL TWIN</h1>
     <div class="sub">Domain: Process Control &nbsp;|&nbsp; Explicit Wokwi ESP32 Hardware-in-the-Loop, MQTT &amp; Nonlinear Mass-Balance Twin</div>
     {fig_tag(FIG_ARCH, "Five-Layer Bi-Directional Water Tank Digital Twin System")}
