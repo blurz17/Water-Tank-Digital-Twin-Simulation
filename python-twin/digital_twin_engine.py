@@ -149,8 +149,9 @@ class ExplicitWaterTankTwin:
 
         with self.lock:
             now = time.time()
-            age_s = (now - self.last_esp32_rx_time) if self.last_esp32_rx_time > 0 else 999.0
-            self.wokwi_connected = age_s <= 8.0
+            age_s = (now - self.last_esp32_rx_time) if self.last_esp32_rx_time > 0 else 9999.0
+            # Keep connection active up to 180s because Chrome/Edge throttles Wokwi when its tab is in the background!
+            self.wokwi_connected = (self.esp32_packet_count > 0) and (age_s <= 180.0)
 
             if self.wokwi_connected and self.hw_level_cm is not None:
                 # 1. Compute Control Law from REAL Wokwi Ultrasonic Level
@@ -226,6 +227,12 @@ class ExplicitWaterTankTwin:
                 diag_text = (
                     f"Residual Alert ({twin_err_cm:+.1f} cm): Wokwi ultrasonic slider differs from Twin mass-balance "
                     "(manual slider move, unmodeled leak, or disturbance — click Sync Twin to re-align)."
+                )
+            elif age_s > 5.0:
+                diag_code = "NOMINAL"
+                diag_text = (
+                    f"Wokwi Connected ({self.hw_level_cm:.1f} cm) — Wokwi browser tab is background-throttled "
+                    f"(put Wokwi & Dashboard side-by-side for 0.3s real-time speed)."
                 )
             else:
                 diag_code = "NOMINAL"
