@@ -312,6 +312,8 @@ class ExplicitWaterTankTwin:
         p_err = 0.0
         on_state = False
         max_h_cm = h_m * 100.0
+        min_h_cm = h_m * 100.0
+        h0_cm = h_m * 100.0
         settling_s = float(horizon_s)
         duties = []
         switches = 0
@@ -349,6 +351,7 @@ class ExplicitWaterTankTwin:
             k_eff = k_v if valve else 0.0
             h_m = self.rk4_step(h_m, dt, q_in, k_eff, area)
             max_h_cm = max(max_h_cm, h_m * 100.0)
+            min_h_cm = min(min_h_cm, h_m * 100.0)
 
             if abs(sp_cm - h_m * 100.0) > 1.5:
                 settling_s = t_s
@@ -356,11 +359,16 @@ class ExplicitWaterTankTwin:
             if i % 4 == 0:  # 1s resolution
                 series.append({"t": t_s, "h_cm": round(h_m * 100.0, 2), "u_pct": round(u_pct, 1)})
 
+        if sp_cm >= h0_cm:
+            os_cm = round(max(0.0, max_h_cm - sp_cm), 2)
+        else:
+            os_cm = round(max(0.0, sp_cm - min_h_cm), 2)
+
         return {
             "strategy": strat,
             "target_sp_cm": sp_cm,
             "final_cm": round(h_m * 100.0, 2),
-            "overshoot_cm": round(max(0.0, max_h_cm - sp_cm), 2),
+            "overshoot_cm": os_cm,
             "settling_time_s": round(settling_s, 1),
             "avg_duty_pct": round(sum(duties) / len(duties), 1),
             "predicted_switches": switches,
@@ -555,6 +563,12 @@ def start_twin_background_threads(twin: ExplicitWaterTankTwin):
 
 
 def main():
+    import socket
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        if sock.connect_ex(("127.0.0.1", 8050)) == 0:
+            print("[Notice] Python Digital Twin Studio (port 8050) is ALREADY running!")
+            print("Exiting duplicate engine so two MQTT publishers do not fight each other.")
+            return
     twin = ExplicitWaterTankTwin()
     start_twin_background_threads(twin)
     print("[Digital Twin Engine] Running explicit Wokwi <-> Python <-> Node-RED bridge (Ctrl+C to stop)...")

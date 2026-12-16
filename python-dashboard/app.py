@@ -90,6 +90,13 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
 
 
 def main():
+    import socket
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        if sock.connect_ex(("127.0.0.1", PORT)) == 0:
+            print(f"[Notice] Python Digital Twin Studio is ALREADY running on http://localhost:{PORT}!")
+            print("Exiting this duplicate instance so two MQTT engines do not conflict.")
+            return
+
     start_twin_background_threads(TWIN)
     server = ThreadingHTTPServer(("127.0.0.1", PORT), DashboardRequestHandler)
     print(f"============================================================")
