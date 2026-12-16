@@ -13,65 +13,79 @@
     {
       "type": "wokwi-hc-sr04",
       "id": "ultrasonic1",
-      "top": -145,
+      "top": -155,
       "left": -35,
       "attrs": { "distance": "65" }
     },
     {
       "type": "wokwi-slide-switch",
       "id": "float_switch",
-      "top": 20,
-      "left": -130,
+      "top": 15,
+      "left": -135,
       "attrs": {}
     },
     {
       "type": "wokwi-potentiometer",
       "id": "flow_pot",
-      "top": 100,
-      "left": -140,
+      "top": 95,
+      "left": -145,
       "attrs": { "value": "500" }
     },
     {
-      "type": "wokwi-led",
-      "id": "pump_led",
-      "top": 15,
-      "left": 165,
-      "attrs": { "color": "green", "label": "12V PUMP (PWM)" }
+      "type": "wokwi-relay-module",
+      "id": "relay_pump",
+      "top": -45,
+      "left": 155,
+      "attrs": {}
     },
     {
       "type": "wokwi-resistor",
       "id": "r_pump",
-      "top": 55,
-      "left": 120,
+      "top": -10,
+      "left": 300,
+      "attrs": { "value": "220" }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "pump_led",
+      "top": -45,
+      "left": 355,
+      "attrs": { "color": "green", "label": "12V PUMP (PWM)" }
+    },
+    {
+      "type": "wokwi-relay-module",
+      "id": "relay_valve",
+      "top": 65,
+      "left": 155,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r_valve",
+      "top": 100,
+      "left": 300,
       "attrs": { "value": "220" }
     },
     {
       "type": "wokwi-led",
       "id": "valve_led",
-      "top": 90,
-      "left": 165,
-      "attrs": { "color": "blue", "label": "DRAIN VALVE" }
+      "top": 65,
+      "left": 355,
+      "attrs": { "color": "blue", "label": "SOLENOID VALVE" }
     },
     {
       "type": "wokwi-resistor",
-      "id": "r_valve",
-      "top": 130,
-      "left": 120,
+      "id": "r_alarm",
+      "top": 195,
+      "left": 155,
       "attrs": { "value": "220" }
     },
     {
       "type": "wokwi-led",
       "id": "alarm_led",
       "top": 165,
-      "left": 165,
+      "left": 225,
       "attrs": { "color": "red", "label": "FLOAT SAFETY" }
-    },
-    {
-      "type": "wokwi-resistor",
-      "id": "r_alarm",
-      "top": 205,
-      "left": 120,
-      "attrs": { "value": "220" }
     }
   ],
   "connections": [
@@ -87,10 +101,18 @@
     [ "flow_pot:GND", "esp:GND.1", "black", [ "v0" ] ],
     [ "flow_pot:VCC", "esp:3V3", "red", [ "v0" ] ],
     [ "flow_pot:SIG", "esp:34", "purple", [ "v0" ] ],
-    [ "esp:25", "r_pump:1", "green", [ "v0" ] ],
+    [ "relay_pump:VCC", "esp:5V", "red", [ "v0" ] ],
+    [ "relay_pump:GND", "esp:GND.2", "black", [ "v0" ] ],
+    [ "relay_pump:IN", "esp:25", "green", [ "v0" ] ],
+    [ "relay_pump:COM", "esp:25", "green", [ "v0" ] ],
+    [ "relay_pump:NO", "r_pump:1", "green", [ "v0" ] ],
     [ "r_pump:2", "pump_led:A", "green", [ "v0" ] ],
     [ "pump_led:C", "esp:GND.2", "black", [ "v0" ] ],
-    [ "esp:26", "r_valve:1", "blue", [ "v0" ] ],
+    [ "relay_valve:VCC", "esp:5V", "red", [ "v0" ] ],
+    [ "relay_valve:GND", "esp:GND.2", "black", [ "v0" ] ],
+    [ "relay_valve:IN", "esp:26", "blue", [ "v0" ] ],
+    [ "relay_valve:COM", "esp:5V", "red", [ "v0" ] ],
+    [ "relay_valve:NO", "r_valve:1", "blue", [ "v0" ] ],
     [ "r_valve:2", "valve_led:A", "blue", [ "v0" ] ],
     [ "valve_led:C", "esp:GND.2", "black", [ "v0" ] ],
     [ "esp:27", "r_alarm:1", "red", [ "v0" ] ],
